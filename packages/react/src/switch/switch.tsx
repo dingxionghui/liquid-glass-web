@@ -95,7 +95,7 @@ const SwitchBase: FC<ISwitch> = ({
       className={cn(
         "group/switch relative isolate inline-block shrink-0 touch-pan-y rounded-full outline-none select-none",
         "focus-visible:ring-2 focus-visible:ring-white/50 focus-visible:ring-offset-4 focus-visible:ring-offset-transparent",
-        disabled ? "cursor-default" : "cursor-pointer",
+        disabled ? "cursor-default" : "cursor-grab active:cursor-grabbing",
         className,
       )}
       style={{
