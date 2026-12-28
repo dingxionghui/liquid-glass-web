@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { GlassBackdrop, MotionGlassLens } from "@liquid-glass/react";
 import { GithubStars } from "@/components/github-stars";
+import { passThrough, warmPassage } from "@/components/page-transition";
 import { ThemeToggle } from "@/components/site-header";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
@@ -15,6 +16,7 @@ import {
   HOME_LOUPE_STYLE,
   HOME_LOUPE_TRANSITION,
 } from "@/constants/components/home-page.const";
+import { navigate } from "@/utils/router.util";
 import { cn } from "@liquid-glass/react/utils/cn";
 import { registerComponent } from "@liquid-glass/react/utils/register-component";
 import type { IHomePage } from "./interface";
@@ -30,9 +32,19 @@ const HomePageBase = ({ onIdle }: IHomePage) => {
     if (!onIdle) {
       return;
     }
-    const timer = window.setTimeout(() => void onIdle(), HOME_IDLE_DELAY_MS);
+    const timer = window.setTimeout(() => {
+      warmPassage();
+      void onIdle();
+    }, HOME_IDLE_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [onIdle]);
+
+  const enter = async (href: string, link: HTMLAnchorElement) => {
+    await onIdle?.().catch(() => null);
+    if (link.isConnected) {
+      passThrough({ page: page.current, link, leave: () => navigate(href) });
+    }
+  };
 
   return (
     <GlassBackdrop
@@ -73,12 +85,14 @@ const HomePageBase = ({ onIdle }: IHomePage) => {
         >
           <Link
             href="/docs"
+            follow={(href, link) => void enter(href, link)}
             className={cn(buttonVariants(), HOME_BUTTON_CLASS)}
           >
             Docs
           </Link>
           <Link
             href="/docs/playground"
+            follow={(href, link) => void enter(href, link)}
             className={cn(
               buttonVariants({ variant: "secondary" }),
               HOME_BUTTON_CLASS,
