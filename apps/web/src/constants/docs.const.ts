@@ -44,11 +44,15 @@ const DOCS_SECTIONS: Array<IDocsSection> = [
     icon: switches,
     glyph: RAIL_GLYPH_SWITCHES,
     pages: [
+      { title: "Toolbar", href: "/docs/toolbar" },
       { title: "TabBar", href: "/docs/tab-bar" },
       { title: "SegmentedControl", href: "/docs/segmented-control" },
       { title: "Slider", href: "/docs/slider" },
       { title: "Switch", href: "/docs/switch" },
       { title: "Menu", href: "/docs/menu" },
+      { title: "Popover", href: "/docs/popover" },
+      { title: "NumericText", href: "/docs/numeric-text" },
+      { title: "Siri", href: "/docs/siri" },
     ],
   },
   {
