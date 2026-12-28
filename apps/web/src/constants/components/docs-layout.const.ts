@@ -6,11 +6,15 @@ import { GlassLensPage } from "@/components/docs-pages/glass-lens-page";
 import { GlassViewPage } from "@/components/docs-pages/glass-view-page";
 import { MenuPage } from "@/components/docs-pages/menu-page";
 import { MotionPage } from "@/components/docs-pages/motion-page";
+import { NumericTextPage } from "@/components/docs-pages/numeric-text-page";
+import { ToolbarPage } from "@/components/docs-pages/toolbar-page";
 import { OpticsPage } from "@/components/docs-pages/optics-page";
 import { OverviewPage } from "@/components/docs-pages/overview-page";
 import { PerformancePage } from "@/components/docs-pages/performance-page";
 import { PlaygroundPage } from "@/components/docs-pages/playground-page";
+import { PopoverPage } from "@/components/docs-pages/popover-page";
 import { SegmentedControlPage } from "@/components/docs-pages/segmented-control-page";
+import { SiriPage } from "@/components/docs-pages/siri-page";
 import { SliderPage } from "@/components/docs-pages/slider-page";
 import { SwitchPage } from "@/components/docs-pages/switch-page";
 import { TabBarPage } from "@/components/docs-pages/tab-bar-page";
@@ -23,11 +27,15 @@ const DOCS_LAYOUT_ROUTES: Record<string, ComponentType> = {
   "/docs/glass-container": GlassContainerPage,
   "/docs/glass-lens": GlassLensPage,
   "/docs/motion": MotionPage,
+  "/docs/toolbar": ToolbarPage,
   "/docs/tab-bar": TabBarPage,
   "/docs/segmented-control": SegmentedControlPage,
   "/docs/slider": SliderPage,
   "/docs/switch": SwitchPage,
   "/docs/menu": MenuPage,
+  "/docs/popover": PopoverPage,
+  "/docs/numeric-text": NumericTextPage,
+  "/docs/siri": SiriPage,
   "/docs/optics": OpticsPage,
   "/docs/fallbacks": FallbacksPage,
   "/docs/performance": PerformancePage,
