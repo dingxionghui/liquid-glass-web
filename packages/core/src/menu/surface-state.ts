@@ -24,6 +24,9 @@ class SurfaceState {
   rimLift: number = 0;
   touch: number = 0;
   clarity: number = 0;
+  form = 1;
+  flat: boolean = false;
+  size: number = 0;
   config!: IResolvedMenuConfig;
   trigger!: IResolvedTriggerConfig;
 }
