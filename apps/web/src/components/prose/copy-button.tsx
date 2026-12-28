@@ -12,6 +12,7 @@ const CopyButtonBase = ({ value, className }: ICopyButton) => {
   return (
     <button
       type="button"
+      data-glass-ignore=""
       aria-label={copied ? "Copied" : "Copy"}
       data-copied={copied || undefined}
       onClick={() => void copy()}
