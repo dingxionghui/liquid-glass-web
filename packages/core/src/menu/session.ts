@@ -4,78 +4,80 @@ import {
   MENU_SESSION_CORNER_RADIUS,
   MENU_SESSION_FIELD_CELLS,
   MENU_SESSION_FIELD_CELLS_PER_SIGMA,
+  MENU_SESSION_GLIDE,
   MENU_SESSION_LIFT,
   MENU_SESSION_LIGHT_RADIUS,
   MENU_SESSION_MINIMUM_ROWS_SCALE,
   MENU_SESSION_NECK_SIGMA,
-  MENU_SESSION_PLATE_FADE,
   MENU_SESSION_PLATE_INSET,
-  MENU_SESSION_PLATE_SLIDE,
   MENU_SESSION_POOL,
   MENU_SESSION_RIM_LIFT,
-  MENU_SESSION_SCRUB_SLACK,
   MENU_SESSION_SURFACE_GUARD,
 } from "../constants/menu-session.const";
+import { MENU_CONTENT_CONTENT_INSET_Y } from "../constants/menu-content.const";
+import {
+  MENU_SUBMENU_HOLD,
+  MENU_SUBMENU_ROW_RADIUS,
+} from "../constants/menu-submenu.const";
 import { BlurTarget } from "../primitives/blur-target";
 import { LayerTexture } from "../primitives/layer-texture";
 import { RectF } from "../primitives/rect";
-import { Spring } from "../primitives/spring";
 import type { IGlassLayerSource } from "../engine/interface";
-import type { TRgba } from "../interface";
-import { clamp, radiusToSigma } from "../utils/math.util";
+import type { IPosition, TRgba } from "../interface";
+import { clamp, clamp01, lerp, radiusToSigma } from "../utils/math.util";
 import type { MenuAnchor } from "./anchor";
-import { MenuContent } from "./content";
-import type {
-  IMenuAnchorOptions,
-  IMenuForeground,
-  IMenuSessionHost,
-  IPlateColors,
-} from "./interface";
+import type { IMenuAnchorOptions, IMenuSessionHost } from "./interface";
 import { Jelly } from "./jelly";
+import { MenuList } from "./list";
 import type { MenuRow } from "./menu-row";
 import type { MorphFrame } from "./morph-frame";
 import { MorphTuning } from "./morph-tuning";
 import { MenuMotion } from "./motion";
+import { MenuPull } from "./pull";
 import type { MenuRenderer } from "./renderer";
+import { MenuStack } from "./stack";
+import type { Submenu } from "./submenu";
 import { SurfaceState } from "./surface-state";
 
 class MenuSession {
   readonly motion: MenuMotion = new MenuMotion();
-  readonly content: MenuContent;
+  readonly list: MenuList;
+  private readonly stack: MenuStack;
   readonly target: RectF = new RectF();
   readonly source: RectF = new RectF();
   private readonly throughRect: RectF = new RectF();
   private readonly state: SurfaceState = new SurfaceState();
-  private rowsDirty: boolean = true;
+  private readonly base = new RectF();
   private readonly shown: RectF = new RectF();
   private readonly captureBounds: RectF = new RectF();
+  private readonly reach = new RectF();
   private lockedFieldStep: number = 0;
   readonly surface: RectF = new RectF();
 
-  private readonly plateTop: Spring = new Spring(0.25, 8);
-  private readonly plateHeight: Spring = new Spring(0.25, 8);
-  private readonly plateAlpha: Spring = new Spring(0.004, 0.05);
   readonly jelly: Jelly = new Jelly();
-  private readonly plateRect: RectF = new RectF();
-  private plateVisible: boolean = false;
-  activeRow: MenuRow | null = null;
+  private readonly pull: MenuPull;
 
-  private scroll: number = 0;
-  private maximumScroll: number = 0;
   private touchStartY: number = 0;
   private touchStartScroll: number = 0;
   private scrolling: boolean = false;
   private touchInside: boolean = false;
   private animating: boolean = true;
   private dismissOnUp: boolean = false;
+  private foldOnUp: number | null = null;
+  private lastY = 0;
+  private holdTimer = 0;
+  private lingering: MenuRow | null = null;
+  private sprung = false;
+  private held: IPosition | null = null;
+  private gliding: boolean = false;
   private readonly availableWidth: number;
   private readonly maximumHeight: number;
   private readonly opensAbove: boolean;
   private readonly opensFromRight: boolean;
 
-  readonly rowsTexture: LayerTexture = new LayerTexture();
   readonly triggerTexture: LayerTexture = new LayerTexture();
   readonly blurTarget: BlurTarget = new BlurTarget();
+  readonly detailTarget: BlurTarget = new BlurTarget();
   private triggerCanvas: HTMLCanvasElement;
   private triggerVersion: number = 0;
   private triggerDirty: boolean = false;
@@ -96,20 +98,14 @@ class MenuSession {
     const margin: number = 16 * density;
     this.availableWidth = windowWidth - margin * 2;
     const options: IMenuAnchorOptions = anchor.options;
-    this.content = new MenuContent(
-      density,
-      (slot: number): HTMLElement | null => options.iconElement(slot),
-      () => {
-        this.rowsDirty = true;
-        host.invalidate();
-      },
-    );
-    this.content.dark = anchor.dark;
-    this.content.setItems(
+    this.list = new MenuList(host, density, options.iconElement);
+    this.maximumHeight = windowHeight - margin;
+    this.list.setItems(
       options.items,
-      options.menuWidth,
+      options,
+      anchor.dark,
       this.availableWidth,
-      options.fontFamily,
+      this.maximumHeight,
     );
     host.anchorRect(anchor, this.source);
     this.throughRect.copy(through ?? this.source);
@@ -119,10 +115,7 @@ class MenuSession {
 
     const top = 0;
     const bottom: number = windowHeight;
-    this.maximumHeight = bottom - top - margin;
-    const height: number = Math.min(this.content.height, this.maximumHeight);
-    this.maximumScroll = Math.max(this.content.height - height, 0);
-    const width: number = this.content.width;
+    const { width, height } = this.list;
     const offCentre: number = this.throughRect.centerX - windowWidth / 2;
     const alignment: string =
       options.alignment === "auto"
@@ -155,6 +148,17 @@ class MenuSession {
       ),
     );
     this.target.set(left, menuTop, left + width, menuTop + height);
+    const pivotX = alignment === "center" ? 0.5 : this.opensFromRight ? 1 : 0;
+    this.stack = new MenuStack({
+      density,
+      target: this.target,
+      trigger: this.throughRect,
+      pivotX,
+      opensAbove: this.opensAbove,
+      windowWidth,
+      windowHeight,
+    });
+    this.pull = new MenuPull(pivotX, this.opensAbove ? 1 : 0);
     this.updateCaptureBounds();
 
     this.motion.initialize(
@@ -170,9 +174,7 @@ class MenuSession {
       ),
     );
     this.motion.retarget(true);
-    this.plateAlpha.reset(0);
-    this.plateTop.reset(0);
-    this.plateHeight.reset(0);
+    this.stack.layout();
   }
 
   private readonly repaintTrigger = () => {
@@ -183,65 +185,126 @@ class MenuSession {
   get needsFrame(): boolean {
     return (
       this.animating ||
-      !this.plateAlpha.isSettled ||
-      !this.plateTop.isSettled ||
-      !this.plateHeight.isSettled ||
-      !this.jelly.isSettled
+      !this.list.isSettled ||
+      !this.stack.isSettled ||
+      !this.jelly.isSettled ||
+      !this.pull.isSettled
     );
   }
 
+  private get front() {
+    return this.stack.front?.list ?? this.list;
+  }
+
+  private get frontRect() {
+    return this.stack.front?.rect ?? this.stack.root;
+  }
+
   get rows(): Array<MenuRow> {
-    return this.content.rows;
+    return this.front.rows;
+  }
+
+  get title() {
+    return this.stack.front?.row.item.title ?? null;
+  }
+
+  private remark() {
+    let fresh = this.list.remark(this.anchor.options.items);
+    for (const { row, list } of this.stack.panels) {
+      const parent = fresh.find((candidate) => candidate.matches(row));
+      fresh = list.remark(parent?.item.items ?? []);
+    }
+    this.host.invalidate();
   }
 
   refreshItems() {
     if (!this.expanded) {
+      this.remark();
       return;
     }
-    const options: IMenuAnchorOptions = this.anchor.options;
-    this.content.dark = this.anchor.dark;
-    this.content.setItems(
+    const { options, dark } = this.anchor;
+    const { list, target } = this;
+    list.setItems(
       options.items,
-      options.menuWidth,
+      options,
+      dark,
       this.availableWidth,
-      options.fontFamily,
+      this.maximumHeight,
     );
-    const height: number = Math.min(this.content.height, this.maximumHeight);
-    this.maximumScroll = Math.max(this.content.height - height, 0);
-    this.scroll = Math.min(this.scroll, this.maximumScroll);
-    const active: MenuRow | null = this.activeRow;
-    this.activeRow = null;
-    this.rowsDirty = true;
-    if (
-      height !== this.target.height ||
-      this.content.width !== this.target.width
-    ) {
-      this.plateVisible = false;
-      this.plateAlpha.reset(0);
+    const { width, height } = list;
+    if (height !== target.height || width !== target.width) {
       const left: number = this.opensFromRight
-        ? this.target.right - this.content.width
-        : this.target.left;
-      const top: number = this.opensAbove
-        ? this.target.bottom - height
-        : this.target.top;
-      this.target.set(left, top, left + this.content.width, top + height);
-      this.updateCaptureBounds();
+        ? target.right - width
+        : target.left;
+      const top: number = this.opensAbove ? target.bottom - height : target.top;
+      target.set(left, top, left + width, top + height);
       this.motion.updateTarget(
-        this.target,
+        target,
         MENU_SESSION_CORNER_RADIUS * this.density,
       );
       this.animating = true;
-    } else if (active) {
-      this.activeRow =
-        this.rows.find(
-          (r: MenuRow): boolean => r.index === active.index && r.selectable,
-        ) ?? null;
-      if (!this.activeRow) {
-        this.plateVisible = false;
-        this.plateAlpha.target(0, MENU_SESSION_PLATE_FADE);
-      }
     }
+    this.stack.panels.forEach((panel, level) => {
+      const row = panel.parent.rows.find(
+        (candidate) =>
+          candidate.nests &&
+          !candidate.isHeader &&
+          candidate.item.id === panel.row.item.id,
+      );
+      if (row) {
+        panel.row = row;
+        panel.parent.lift(row);
+        this.load(panel.list, row, panel.parent);
+      } else {
+        this.stack.drop(level);
+      }
+    });
+    this.stack.layout();
+    this.updateCaptureBounds();
     this.host.invalidate();
+  }
+
+  private load(list: MenuList, row: MenuRow, parent: MenuList) {
+    const { options, dark } = this.anchor;
+    list.setItems(
+      row.item.items ?? [],
+      options,
+      dark,
+      this.availableWidth,
+      this.stack.maximumHeight,
+      { item: row.item, checks: parent.content.reservesCheck },
+    );
+    return list;
+  }
+
+  private unfold(row: MenuRow) {
+    const { host, density, front: parent } = this;
+    this.cancelHold();
+    parent.highlight(null, false, false);
+    this.stack.unfold(row, parent, () =>
+      this.load(
+        new MenuList(host, density, this.anchor.options.iconElement),
+        row,
+        parent,
+      ),
+    );
+    this.touchStartY = this.lastY;
+    this.touchStartScroll = 0;
+    this.scrolling = false;
+    this.updateCaptureBounds();
+    host.onLevelChange();
+    host.invalidate();
+  }
+
+  fold(level = this.stack.level - 1) {
+    if (level < 0 || level >= this.stack.level) {
+      return false;
+    }
+    this.cancelHold();
+    this.stack.fold(level);
+    this.host.onLevelChange();
+    this.host.invalidate();
+    return true;
   }
 
   reopen() {
@@ -253,9 +316,9 @@ class MenuSession {
   close() {
     this.expanded = false;
     this.animating = true;
-    this.plateVisible = false;
-    this.plateAlpha.target(0, MENU_SESSION_PLATE_FADE);
-    this.jelly.release();
+    this.cancelHold();
+    this.front.fade();
+    this.letGo();
     this.followTrigger();
     this.motion.retarget(false);
   }
@@ -289,10 +352,10 @@ class MenuSession {
     if (settled) {
       this.animating = false;
     }
-    this.plateTop.advance(seconds);
-    this.plateHeight.advance(seconds);
-    this.plateAlpha.advance(seconds);
+    this.list.advance(seconds);
+    this.stack.advance(seconds);
     this.jelly.advance(seconds);
+    this.pull.advance(seconds);
     return settled && !this.expanded;
   }
 
@@ -310,7 +373,7 @@ class MenuSession {
     );
     const guard: number = MENU_SESSION_SURFACE_GUARD * density;
     this.surface.guarded(
-      this.captureBounds,
+      this.stack.reach(this.reach.copy(this.captureBounds)),
       guard,
       new RectF(
         0,
@@ -321,14 +384,25 @@ class MenuSession {
     );
   }
 
-  private liveBounds(out: RectF) {
-    out.copy(this.motion.frame.bounds);
-    this.jelly.deformMenu(
-      out,
-      this.opensFromRight ? -1 : 1,
-      this.opensAbove ? -1 : 1,
-      this.density,
-      this.anchor.options.config.jelly,
+  private liveBounds() {
+    const { base, shown, stack } = this;
+    base.copy(this.motion.frame.bounds);
+    this.pull.deform(base, this.anchor.options.config.jelly);
+    this.project(stack.root, shown);
+    for (const panel of stack.panels) {
+      this.project(panel.rect, panel.shown);
+    }
+  }
+
+  private project(rect: RectF, out: RectF) {
+    const { base, target } = this;
+    const scaleX = base.width / target.width;
+    const scaleY = base.height / target.height;
+    out.set(
+      base.left + (rect.left - target.left) * scaleX,
+      base.top + (rect.top - target.top) * scaleY,
+      base.left + (rect.right - target.left) * scaleX,
+      base.top + (rect.bottom - target.top) * scaleY,
     );
   }
 
@@ -340,12 +414,13 @@ class MenuSession {
     const { state, density, anchor } = this;
     const frame: MorphFrame = this.motion.frame;
     const options: IMenuAnchorOptions = anchor.options;
-    this.liveBounds(this.shown);
+    const { rootScale } = this.stack;
+    this.liveBounds();
     state.incoming.copy(this.shown);
     state.captureBounds.copy(this.captureBounds);
     state.lockedFieldStep = this.lockedFieldStep;
-    state.radiusX = frame.radiusX;
-    state.radiusY = frame.radiusY;
+    state.radiusX = frame.radiusX * rootScale;
+    state.radiusY = frame.radiusY * rootScale;
     state.hasSource = options.glass;
     state.source.copy(frame.sourceLobe);
     const swell: number =
@@ -365,20 +440,16 @@ class MenuSession {
     state.materialProgress = frame.contentProgress;
     state.surfaceOpacity = options.glass ? 1 : frame.contentProgress;
     state.clarity = frame.clarity;
-    state.dark = this.content.dark;
+    state.dark = this.list.content.dark;
+    state.size = Math.min(this.target.width, this.target.height) / density;
     state.config = options.config;
     state.trigger = options.triggerConfig;
-    this.applyLight(frame.contentProgress);
+    this.applyLight(state, frame.contentProgress, this.stack.level === 0);
     renderer.prepare(state);
-    renderer.drawRegular(state, source, this.blurTarget);
+    renderer.drawRegular(state, source, this.blurTarget, this.detailTarget);
 
     const width: number = this.target.width;
     const height: number = this.target.height;
-    if (this.rowsDirty || this.content.canvas.width !== width) {
-      this.rowsDirty = false;
-      this.content.draw(width, height, this.scroll);
-    }
-    this.rowsTexture.upload(gl, this.content.canvas, this.content.version);
     if (this.triggerDirty && frame.sourceOpacity > 0.001) {
       this.triggerDirty = false;
       this.triggerCanvas = anchor.snapshot(density, this.repaintTrigger);
@@ -414,38 +485,22 @@ class MenuSession {
       : lobe.left + lead;
     const triggerLocal: number = radiusToSigma(frame.sourceBlur);
 
-    let plate: IMenuForeground["plate"] = null;
-    if (this.plateAlpha.value > 0.001) {
-      this.updatePlateRect();
-      const colors: IPlateColors = this.content.plateColors(
-        this.plateAlpha.value,
-        options.config.highlightOpacity,
-        options.config.shine,
-      );
-      const lightX: number = clamp(
-        this.jelly.lightPositionX - this.target.left,
-        this.plateRect.left,
-        this.plateRect.right,
-      );
-      plate = {
-        rect: this.plateRect,
-        lightX,
-        reach: this.plateRect.width * 0.62,
-        inner: colors.inner,
-        outer: colors.outer,
-      };
-    }
+    const plate = this.list.plate(
+      options.config.highlightOpacity,
+      options.config.shine,
+      this.jelly.lightPositionX - this.target.left,
+    );
 
     renderer.drawForeground(state, {
       warp: this.animating,
-      rows: this.rowsTexture,
+      rows: this.list.upload(gl),
       rowsMap: [
         shown.left + shown.width * 0.5 * (1 - zoom),
         shown.top + shown.height * 0.5 * (1 - zoom),
         rowsScaleX,
         rowsScaleY,
       ],
-      rowsAlpha: frame.rowsOpacity,
+      rowsAlpha: frame.rowsOpacity * this.stack.dim(0),
       rowsSigma: Math.hypot(rowsLocal * rowsScale, portal),
       plate,
       trigger: this.triggerTexture,
@@ -462,61 +517,164 @@ class MenuSession {
       ),
       triggerInside: options.glass,
     });
+    this.stack.sweep(gl);
+    this.stack.panels.forEach((panel, index) =>
+      this.drawPanel(renderer, gl, source, panel, index + 1),
+    );
+  }
+
+  private get presence() {
+    const { width, height } = this.source;
+    const side = Math.min(width, height, this.target.width - 1);
+    return clamp01((this.base.width - side) / (this.target.width - side));
+  }
+
+  private contentMap(panel: Submenu): [number, number, number, number] {
+    const { density, base, target } = this;
+    const { shown, scale, progress } = panel;
+    const scaleX = (scale * base.width) / target.width;
+    const scaleY = (scale * base.height) / target.height;
+    const tuck = (1 - progress) * density;
+    return [
+      shown.left - MENU_SESSION_PLATE_INSET * tuck * scaleX,
+      shown.top - MENU_CONTENT_CONTENT_INSET_Y * tuck * scaleY,
+      scaleX,
+      scaleY,
+    ];
+  }
+
+  private radiusOf({ shown, scale, progress }: Submenu) {
+    return Math.min(
+      lerp(MENU_SUBMENU_ROW_RADIUS, MENU_SESSION_CORNER_RADIUS, progress) *
+        scale *
+        this.density,
+      shown.width / 2,
+      shown.height / 2,
+    );
+  }
+
+  private drawPanel(
+    renderer: MenuRenderer,
+    gl: WebGL2RenderingContext,
+    source: IGlassLayerSource,
+    panel: Submenu,
+    level: number,
+  ) {
+    const { density } = this;
+    const { options } = this.anchor;
+    const { contentProgress } = this.motion.frame;
+    const { state, shown, list } = panel;
+    const behind = renderer.compose(panel.scene, source);
+    if (!behind) {
+      return;
+    }
+    const radius = this.radiusOf(panel);
+    state.incoming.copy(shown);
+    state.captureBounds.copy(shown);
+    state.radiusX = radius;
+    state.radiusY = radius;
+    state.materialProgress = 1;
+    state.surfaceOpacity = contentProgress;
+    state.form = panel.form;
+    state.dark = list.content.dark;
+    state.size = Math.min(shown.width, shown.height) / density;
+    state.config = options.config;
+    state.trigger = options.triggerConfig;
+    this.applyLight(state, contentProgress, level === this.stack.level);
+    renderer.prepare(state);
+    renderer.drawRegular(state, behind, panel.blurTarget, panel.detailTarget);
+    renderer.drawForeground(state, {
+      warp: true,
+      rows: list.upload(gl),
+      rowsMap: this.contentMap(panel),
+      rowsAlpha: this.presence * this.stack.dim(level),
+      rowsSigma: 0,
+      plate: list.plate(
+        options.config.highlightOpacity,
+        options.config.shine,
+        this.jelly.lightPositionX - panel.rect.left,
+      ),
+      trigger: null,
+      triggerMap: [0, 0, 1, 1],
+      triggerAlpha: 0,
+      triggerSigma: 0,
+      triggerInside: true,
+    });
   }
 
   drawFallback(ctx: CanvasRenderingContext2D) {
-    const frame: MorphFrame = this.motion.frame;
-    this.liveBounds(this.shown);
-    const shown: RectF = this.shown;
-    const { surface } = this;
+    const { surface, target, shown, stack } = this;
+    const { frame } = this.motion;
+    this.liveBounds();
     ctx.globalCompositeOperation = "source-over";
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     ctx.save();
     ctx.translate(-surface.left, -surface.top);
-    ctx.globalAlpha = frame.contentProgress;
-    ctx.fillStyle = this.content.dark
+    this.drawPlain(
+      ctx,
+      this.list,
+      shown,
+      Math.min(frame.radiusX, frame.radiusY),
+      [
+        shown.left,
+        shown.top,
+        shown.width / target.width,
+        shown.height / target.height,
+      ],
+      stack.dim(0),
+    );
+    stack.panels.forEach((panel, index) =>
+      this.drawPlain(
+        ctx,
+        panel.list,
+        panel.shown,
+        this.radiusOf(panel),
+        this.contentMap(panel),
+        stack.dim(index + 1),
+      ),
+    );
+    ctx.restore();
+    stack.sweep(null);
+  }
+
+  private drawPlain(
+    ctx: CanvasRenderingContext2D,
+    list: MenuList,
+    shown: RectF,
+    radius: number,
+    [x, y, scaleX, scaleY]: [number, number, number, number],
+    dim: number,
+  ) {
+    const opacity = this.motion.frame.contentProgress;
+    ctx.save();
+    ctx.globalAlpha = opacity;
+    ctx.fillStyle = list.content.dark
       ? "rgb(30, 30, 32)"
       : "rgb(245, 245, 247)";
     ctx.beginPath();
-    ctx.roundRect(
-      shown.left,
-      shown.top,
-      shown.width,
-      shown.height,
-      Math.min(frame.radiusX, frame.radiusY),
-    );
+    ctx.roundRect(shown.left, shown.top, shown.width, shown.height, radius);
     ctx.fill();
     ctx.clip();
-    const width: number = this.target.width;
-    const height: number = this.target.height;
-    if (this.rowsDirty || this.content.canvas.width !== width) {
-      this.rowsDirty = false;
-      this.content.draw(width, height, this.scroll);
-    }
-    ctx.translate(shown.left, shown.top);
-    ctx.scale(shown.width / width, shown.height / height);
-    if (this.plateAlpha.value > 0.001) {
-      this.updatePlateRect();
-      const colors: IPlateColors = this.content.plateColors(
-        this.plateAlpha.value,
-        this.anchor.options.config.highlightOpacity,
-        0,
-      );
-      const [r, g, b, a]: TRgba = colors.outer;
+    ctx.translate(x, y);
+    ctx.scale(scaleX, scaleY);
+    ctx.globalAlpha = opacity * dim;
+    const plate = list.plate(this.anchor.options.config.highlightOpacity, 0, 0);
+    if (plate) {
+      const [r, g, b, a]: TRgba = plate.outer;
+      const { left, top, width, height } = plate.rect;
       ctx.fillStyle = `rgba(${r * 255}, ${g * 255}, ${b * 255}, ${a})`;
-      const p: RectF = this.plateRect;
       ctx.beginPath();
-      ctx.roundRect(p.left, p.top, p.width, p.height, p.height / 2);
+      ctx.roundRect(left, top, width, height, height / 2);
       ctx.fill();
     }
-    ctx.drawImage(this.content.canvas, 0, 0);
+    ctx.drawImage(list.paint(), 0, 0);
     ctx.restore();
   }
 
-  private applyLight(progress: number) {
-    const { state, density, anchor } = this;
+  private applyLight(state: SurfaceState, progress: number, front: boolean) {
+    const { density, anchor } = this;
     const shine: number = anchor.options.config.shine;
-    const glow: number = this.jelly.glowValue * shine * progress;
+    const glow: number = front ? this.jelly.glowValue * shine * progress : 0;
     if (glow > anchor.jelly.glowValue * (1 - progress)) {
       state.pressX = this.jelly.lightPositionX;
       state.pressY = this.jelly.lightPositionY;
@@ -530,24 +688,35 @@ class MenuSession {
     }
   }
 
-  private updatePlateRect() {
-    const top: number = this.plateTop.value - this.scroll;
-    this.plateRect.set(
-      MENU_SESSION_PLATE_INSET * this.density,
-      top,
-      this.target.width - MENU_SESSION_PLATE_INSET * this.density,
-      top + this.plateHeight.value,
-    );
+  private grab(x: number, y: number) {
+    this.jelly.down(x, y);
+    this.pull.down(x, y, this.frontRect, this.density);
+  }
+
+  private drag(x: number, y: number) {
+    const { left, top, right, bottom } = this.frontRect;
+    this.jelly.move(clamp(x, left, right), clamp(y, top, bottom));
+    this.pull.move(x, y, this.frontRect, this.density);
+  }
+
+  private letGo() {
+    this.cancelHold();
+    this.jelly.release();
+    this.pull.release();
   }
 
   touchDown(x: number, y: number) {
-    this.touchInside = this.target.contains(x, y);
-    this.dismissOnUp = !this.touchInside;
+    const level = this.stack.levelAt(x, y);
+    this.touchInside = level === this.stack.level;
+    this.dismissOnUp = level < 0;
+    this.foldOnUp = level < 0 || this.touchInside ? null : level;
     this.touchStartY = y;
-    this.touchStartScroll = this.scroll;
+    this.lastY = y;
+    this.touchStartScroll = this.front.scroll;
+    this.sprung = false;
     this.scrolling = false;
     if (this.touchInside) {
-      this.jelly.down(x, y);
+      this.grab(x, y);
       this.highlight(this.rowFor(x, y), true, true);
     }
   }
@@ -556,32 +725,68 @@ class MenuSession {
     if (!this.touchInside) {
       return;
     }
+    this.lastY = y;
     const dy: number = y - this.touchStartY;
     if (
-      this.maximumScroll > 0 &&
+      this.front.maximumScroll > 0 &&
       (this.scrolling || Math.abs(dy) > 10 * this.density)
     ) {
       if (!this.scrolling) {
         this.highlight(null, false, true);
-        this.jelly.releaseDrag();
+        this.pull.release();
       }
       this.scrolling = true;
-      this.setScroll(this.touchStartScroll - dy);
+      this.front.scrollTo(this.touchStartScroll - dy);
       return;
     }
-    this.jelly.move(x, y);
+    this.drag(x, y);
     this.highlight(this.rowFor(x, y), false, true);
   }
 
   touchUp(x: number, y: number) {
-    this.jelly.release();
-    const row: MenuRow | null = this.content.rowAt(
-      x - this.target.left,
-      y - this.target.top + this.scroll,
-    );
+    this.letGo();
+    const row = this.rowAt(x, y);
     if (this.dismissOnUp) {
       this.host.requestClose();
-    } else if (row && !this.scrolling) {
+    } else if (this.foldOnUp !== null) {
+      this.fold(this.foldOnUp);
+    } else if (row && !this.scrolling && !(this.sprung && row.isHeader)) {
+      this.select(row.index);
+    } else {
+      this.highlight(null, false, true);
+    }
+  }
+
+  hold() {
+    this.held = null;
+    this.gliding = false;
+    this.sprung = false;
+    this.dismissOnUp = false;
+  }
+
+  holdMove(x: number, y: number) {
+    this.held ??= { x, y };
+    const moved: number = Math.hypot(x - this.held.x, y - this.held.y);
+    this.gliding ||= moved > MENU_SESSION_GLIDE * this.density;
+    if (!this.gliding) {
+      return;
+    }
+    this.lastY = y;
+    const inside = this.frontRect.contains(x, y);
+    if (this.touchInside) {
+      this.drag(x, y);
+    } else if (inside) {
+      this.touchInside = true;
+      this.grab(x, y);
+    }
+    this.highlight(inside ? this.rowFor(x, y) : null, false, true);
+  }
+
+  holdUp(x: number, y: number) {
+    this.letGo();
+    this.touchInside = false;
+    const row = this.gliding ? this.rowAt(x, y) : null;
+    if (row && !(this.sprung && row.isHeader)) {
       this.select(row.index);
     } else {
       this.highlight(null, false, true);
@@ -589,12 +794,12 @@ class MenuSession {
   }
 
   touchCancel() {
-    this.jelly.release();
+    this.letGo();
     this.highlight(null, false, true);
   }
 
   hover(x: number, y: number) {
-    if (this.target.contains(x, y)) {
+    if (this.frontRect.contains(x, y)) {
       this.jelly.hover(x, y);
       this.highlight(this.rowFor(x, y), false, false);
     } else {
@@ -607,118 +812,90 @@ class MenuSession {
     this.highlight(null, false, false);
   }
 
-  mouseDown(x: number, y: number) {
-    this.touchInside = this.target.contains(x, y);
-    this.dismissOnUp = !this.touchInside;
-    if (this.touchInside) {
-      this.jelly.pressIn();
-    }
+  wheel(deltaY: number) {
+    this.front.scrollTo(this.front.scroll + deltaY);
   }
 
-  mouseUp(x: number, y: number) {
-    this.jelly.pressOut();
-    if (this.dismissOnUp) {
-      if (!this.target.contains(x, y)) {
-        this.host.requestClose();
-      }
-      return;
-    }
-    const row: MenuRow | null = this.content.rowAt(
-      x - this.target.left,
-      y - this.target.top + this.scroll,
-    );
-    if (row) {
+  step(direction: 1 | -1) {
+    this.front.step(direction);
+  }
+
+  across(direction: 1 | -1) {
+    return this.front.across(direction);
+  }
+
+  jump(direction: 1 | -1) {
+    this.front.highlight(null, false, false);
+    this.front.step(direction);
+  }
+
+  activate() {
+    const row = this.front.activeRow;
+    if (row?.nests && !row.isHeader) {
+      this.enter();
+    } else if (row) {
       this.select(row.index);
     }
   }
 
-  wheel(deltaY: number) {
-    if (this.maximumScroll <= 0) {
-      return;
-    }
-    this.setScroll(this.scroll + deltaY);
-  }
-
-  step(direction: 1 | -1) {
-    const rows: Array<MenuRow> = this.rows.filter(
-      (r: MenuRow): boolean => r.selectable,
-    );
-    if (rows.length === 0) {
-      return;
-    }
-    const current: number = this.activeRow ? rows.indexOf(this.activeRow) : -1;
-    const next: number =
-      current < 0
-        ? direction > 0
-          ? 0
-          : rows.length - 1
-        : (current + direction + rows.length) % rows.length;
-    const row: MenuRow = rows[next] ?? null;
-    if (row) {
-      this.reveal(row);
-    }
-    this.highlight(row, false, false);
-  }
-
-  activate() {
-    if (this.activeRow) {
-      this.select(this.activeRow.index);
+  enter() {
+    const row = this.front.activeRow;
+    if (row?.nests && !row.isHeader) {
+      this.unfold(row);
+      this.front.step(1);
     }
   }
 
-  private reveal(row: MenuRow) {
-    if (row.rect.top < this.scroll) {
-      this.setScroll(row.rect.top - 10 * this.density);
-    } else if (row.rect.bottom > this.scroll + this.target.height) {
-      this.setScroll(row.rect.bottom - this.target.height + 10 * this.density);
+  leave() {
+    const row = this.stack.front?.row;
+    if (!row || !this.fold()) {
+      return false;
     }
+    this.front.highlight(row, false, false);
+    return true;
   }
 
-  private setScroll(value: number) {
-    const next: number = clamp(value, 0, this.maximumScroll);
-    if (next !== this.scroll) {
-      this.scroll = next;
-      this.rowsDirty = true;
-      this.host.invalidate();
-    }
+  private rowAt(x: number, y: number) {
+    const { left, top } = this.frontRect;
+    return this.front.rowAt(x - left, y - top);
   }
 
-  private rowFor(x: number, y: number): MenuRow | null {
-    return this.content.nearestRow(
-      x - this.target.left,
-      y - this.target.top + this.scroll,
-      MENU_SESSION_SCRUB_SLACK * this.density,
-    );
+  private rowFor(x: number, y: number) {
+    const { left, top } = this.frontRect;
+    return this.front.rowNear(x - left, y - top);
   }
 
   private highlight(row: MenuRow | null, immediate: boolean, touch: boolean) {
-    if (row === this.activeRow) {
+    const { front } = this;
+    if (touch) {
+      this.linger(row);
+    }
+    if (row === front.activeRow) {
       return;
     }
-    const hadRow: boolean = this.activeRow !== null;
-    this.activeRow = row;
-    this.host.onHighlight(row);
-    if (!row) {
-      this.plateVisible = false;
-      this.plateAlpha.target(0, MENU_SESSION_PLATE_FADE);
+    if (row && !row.isHeader) {
+      this.sprung = false;
+    }
+    front.highlight(row, immediate, touch);
+  }
+
+  private linger(row: MenuRow | null) {
+    if (row === this.lingering) {
       return;
     }
-    if (!this.plateVisible && !hadRow) {
-      this.plateTop.reset(row.rect.top);
-      this.plateHeight.reset(row.rect.height);
-    } else {
-      this.plateTop.target(row.rect.top, MENU_SESSION_PLATE_SLIDE);
-      this.plateHeight.target(row.rect.height, MENU_SESSION_PLATE_SLIDE);
-      if (touch) {
-        this.host.haptic();
-      }
+    this.cancelHold();
+    this.lingering = row;
+    if (row?.nests && !row.isHeader) {
+      this.holdTimer = window.setTimeout(() => {
+        this.unfold(row);
+        this.sprung = true;
+      }, MENU_SUBMENU_HOLD);
     }
-    this.plateVisible = true;
-    if (immediate) {
-      this.plateAlpha.reset(1);
-    } else {
-      this.plateAlpha.target(1, MENU_SESSION_PLATE_FADE);
-    }
+  }
+
+  private cancelHold() {
+    window.clearTimeout(this.holdTimer);
+    this.lingering = null;
   }
 
   select(index: number) {
@@ -726,6 +903,14 @@ class MenuSession {
       (r: MenuRow): boolean => r.index === index,
     );
     if (!row?.selectable) {
+      return;
+    }
+    if (row.isHeader) {
+      this.fold();
+      return;
+    }
+    if (row.nests) {
+      this.unfold(row);
       return;
     }
     this.anchor.notifySelect(row.item, row.index);
@@ -738,13 +923,14 @@ class MenuSession {
 
   release(gl: WebGL2RenderingContext | null) {
     this.unwatch();
+    this.cancelHold();
+    this.list.release(gl);
+    this.stack.release(gl);
     if (gl) {
       this.blurTarget.release(gl);
-      for (const t of [this.rowsTexture.texture, this.triggerTexture.texture]) {
-        gl.deleteTexture(t);
-      }
+      this.detailTarget.release(gl);
+      gl.deleteTexture(this.triggerTexture.texture);
     }
-    this.rowsTexture.forget();
     this.triggerTexture.forget();
   }
 }
