@@ -4,7 +4,7 @@ import { MenuStage } from "./menu-stage";
 
 const MenuDemoBase = () => {
   return (
-    <Demo>
+    <Demo className="pb-14">
       <MenuStage />
     </Demo>
   );
