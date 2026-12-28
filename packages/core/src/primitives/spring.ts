@@ -30,6 +30,10 @@ class Spring {
     this.spec = spec;
   }
 
+  push(velocity: number) {
+    this.velocity += velocity;
+  }
+
   finish() {
     this.value = this.destination;
     this.velocity = 0;
