@@ -3,8 +3,8 @@ import minus from "@/assets/symbols/playground/minus.medium.svg?raw";
 import plus from "@/assets/symbols/playground/plus.medium.svg?raw";
 import { useDemoScheme } from "@/components/demo";
 import { GlassView } from "@liquid-glass/react";
+import { NumericText } from "@liquid-glass/react/numeric-text";
 import { Switch } from "@liquid-glass/react/switch";
-import { NumericText } from "@/components/ui/numeric-text";
 import { registerComponent } from "@liquid-glass/react/utils/register-component";
 import { PlaygroundRoundButton } from "./playground-round-button";
 
@@ -22,7 +22,9 @@ const PlaygroundStepperBase = () => {
           onClick={() => setCount(count - 1)}
         />
         <output className="w-10 text-center text-[19px] font-medium">
-          <NumericText value={count} />
+          <NumericText value={count} className="tabular-nums">
+            {count}
+          </NumericText>
         </output>
         <PlaygroundRoundButton
           label="Increase"
