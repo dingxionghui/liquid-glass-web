@@ -17,7 +17,10 @@ uniform vec2 uRadius[MAX_SHAPES];
 uniform vec4 uTint[MAX_SHAPES];
 uniform vec4 uOptic[MAX_SHAPES];
 uniform vec4 uLook[MAX_SHAPES];
-uniform vec3 uLight[MAX_SHAPES];
+uniform vec4 uLight[MAX_SHAPES];
+uniform float uFill[MAX_SHAPES];
+uniform int uArrowShape;
+uniform vec4 uArrow;
 
 struct Glass {
   vec3 f;
@@ -27,15 +30,44 @@ struct Glass {
   float light;
 };
 
+const vec2 ARROW_FACE = vec2(0.7399, 0.6727);
+const vec2 ARROW_RISE = vec2(-0.6727, 0.7399);
+const float ARROW_BASE = 13.3;
+const vec2 ARROW_TIP = vec2(0.0, 9.65);
+const float ARROW_TIP_RADIUS = 3.35;
+const vec2 ARROW_FILLET = vec2(15.95, 6.0);
+
+vec3 withArrow(vec3 body, vec2 p, vec2 halfExtent) {
+  vec2 outward = uArrow.xy;
+  vec2 along = abs(outward.yx);
+  float extent = dot(abs(outward), halfExtent);
+  vec2 q = vec2(dot(p, along) - uArrow.z, dot(p, outward) - extent) / uArrow.w;
+  float mirror = q.x < 0.0 ? -1.0 : 1.0;
+  q.x = abs(q.x);
+  if (q.x >= ARROW_FILLET.x || q.y < -extent / uArrow.w) return body;
+  vec2 tip = q - ARROW_TIP;
+  vec2 fillet = q - ARROW_FILLET;
+  float d = dot(q - vec2(ARROW_BASE, 0.0), ARROW_FACE);
+  vec2 n = ARROW_FACE;
+  if (dot(tip, ARROW_RISE) > 0.0) {
+    d = length(tip) - ARROW_TIP_RADIUS;
+    n = safeNormal(tip);
+  } else if (dot(fillet, ARROW_RISE) < 0.0) {
+    d = ARROW_FILLET.y - length(fillet);
+    n = -safeNormal(fillet);
+  }
+  return vec3(d * uArrow.w, along * n.x * mirror + outward * n.y);
+}
 vec3 shapeAt(int i, vec2 p) {
   vec4 s = uShape[i];
-  return roundedField(p - s.xy, s.zw, min(uRadius[i], s.zw), 0.0);
+  vec3 f = roundedField(p - s.xy, s.zw, min(uRadius[i], s.zw), 0.0);
+  return i == uArrowShape ? withArrow(f, p - s.xy, s.zw) : f;
 }
 float lightAt(int i, vec2 p) {
-  vec3 l = uLight[i];
-  if (l.z <= 0.0) return 0.0;
-  vec2 v = (p - l.xy) / (80.0 * uDensity);
-  return l.z * exp(-0.5 * dot(v, v));
+  vec4 l = uLight[i];
+  if (l.z <= 0.0) return uFill[i];
+  vec2 v = (p - l.xy) / l.w;
+  return uFill[i] + l.z * exp(-0.5 * dot(v, v));
 }
 
 vec4 mixTint(vec4 a, vec4 b, float h) {
