@@ -41,9 +41,10 @@ class NumericText {
   ) {
     this.text = textOf(label);
     this.characters = charactersOf(this.text.data);
+    this.label.style.fontVariantLigatures = "none";
     this.layer.setAttribute("aria-hidden", "true");
     this.layer.style.cssText =
-      "position:absolute;inset:0;pointer-events:none;user-select:none";
+      "position:absolute;inset:0;pointer-events:none;user-select:none;font-variant-ligatures:none";
   }
 
   set(next: string, rises: boolean) {
