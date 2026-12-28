@@ -24,7 +24,7 @@ import type {
   IViewOptions,
   IViewSort,
 } from "@/components/playground/interface";
-import type { ISpringTransition } from "@/constants/interface";
+import type { ITimedSpringTransition } from "@/constants/interface";
 
 const PLAYGROUND_BLUE = "#0A84FF";
 const PLAYGROUND_BUTTON_GAP = 18;
@@ -33,16 +33,48 @@ const PLAYGROUND_LEVEL_TINT = "rgba(120, 120, 128, 0.24)";
 const PLAYGROUND_LEVEL_CLIP =
   'path("M28.5 0C36.06 0 43.35 2.96 48.69 8.31C51.4 11.02 53.52 14.31 54.87 18C57 24.75 57 31.02 57 43.57L57 82.43C57 94.98 57 101.25 54.87 108C53.52 111.69 51.4 114.98 48.69 117.69C43.35 123.04 36.06 126 28.5 126L28.5 126C20.94 126 13.65 123.04 8.31 117.69C5.6 114.98 3.48 111.69 2.13 108C0 101.25 0 94.98 0 82.43L0 43.57C0 31.02 0 24.75 2.13 18C3.48 14.31 5.6 11.02 8.31 8.31C13.65 2.96 20.94 0 28.5 0Z")';
 
-const PLAYGROUND_ACCORDION_FOLD: ISpringTransition = {
+const PLAYGROUND_ACCORDION_FOLD: ITimedSpringTransition = {
   type: "spring",
-  stiffness: 380,
-  damping: 36,
-  mass: 0.8,
+  duration: 0.5,
+  bounce: 0,
+};
+
+const PLAYGROUND_ACCORDION_CHEVRON: ITimedSpringTransition = {
+  type: "spring",
+  duration: 0.55,
+  bounce: 0.3,
+};
+
+const PLAYGROUND_ACCORDION_ANSWER: Variants = {
+  hidden: {
+    opacity: 0,
+    y: -6,
+    filter: "blur(6px)",
+    transition: { duration: 0.18, ease: "easeOut" },
+  },
+  shown: {
+    opacity: 1,
+    y: 0,
+    filter: "blur(0px)",
+    transition: { duration: 0.36, delay: 0.06, ease: "easeOut" },
+  },
 };
 
 const PLAYGROUND_FILL_CLASS = "bg-black/5 dark:bg-white/10";
 
-const PLAYGROUND_PHOTO_VIEWS = ["-41% -34%", "-3% -37%", "0% -67%"];
+const PLAYGROUND_PHOTO_VIEWS = [
+  { x: -39.5, y: -34 },
+  { x: -3, y: -37 },
+  { x: -1.8, y: -67 },
+];
+
+const PLAYGROUND_PHOTO_SLIDE: ValueAnimationTransition<number> = {
+  type: "spring",
+  stiffness: 110,
+  damping: 17,
+  restDelta: 0.02,
+  restSpeed: 0.1,
+};
 
 const PLAYGROUND_LOUPE_SIZE = 96;
 const PLAYGROUND_LOUPE_INSET = 4;
@@ -180,6 +212,8 @@ const PLAYGROUND_TABS: Array<IPlaygroundTab> = [
 ];
 
 export {
+  PLAYGROUND_ACCORDION_ANSWER,
+  PLAYGROUND_ACCORDION_CHEVRON,
   PLAYGROUND_ACCORDION_FOLD,
   PLAYGROUND_ACCORDION_QUESTIONS,
   PLAYGROUND_BLUE,
@@ -190,6 +224,7 @@ export {
   PLAYGROUND_LOUPE_INSET,
   PLAYGROUND_LOUPE_SIZE,
   PLAYGROUND_PHOTO_ARROWS,
+  PLAYGROUND_PHOTO_SLIDE,
   PLAYGROUND_PHOTO_VIEWS,
   PLAYGROUND_TABS,
   PLAYGROUND_TOOL_GLASS,
