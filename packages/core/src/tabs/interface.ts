@@ -73,9 +73,8 @@ interface ITabDraw {
   count: number;
   sourceScale: number;
   accent: TRgba;
+  active: number;
   content: TRgba;
-  hoverIndex: number;
-  hover: number;
   lens: ITabLens;
   highlight: number;
   dark: boolean;
