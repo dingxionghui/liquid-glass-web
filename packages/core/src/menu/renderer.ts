@@ -1,9 +1,14 @@
 import {
+  MENU_RENDERER_BLUR,
   MENU_RENDERER_BLUR_REACH,
+  MENU_RENDERER_DETAIL,
+  MENU_RENDERER_DETAIL_SIGMA,
+  MENU_RENDERER_DETAIL_SIZE,
   MENU_RENDERER_PORTAL_REACH,
   MENU_RENDERER_SHADOW_REACH,
 } from "../constants/menu-renderer.const";
 import { BLUR_TAPS } from "../constants/blur.const";
+import composeSource from "../shaders/menu/compose.frag.glsl";
 import foregroundSource from "../shaders/menu/foreground.frag.glsl";
 import regularSource from "../shaders/menu/regular.frag.glsl";
 import blurSource from "../shaders/shared/blur.frag.glsl";
@@ -16,9 +21,10 @@ import { Program } from "../primitives/program";
 import { RectF } from "../primitives/rect";
 import type { IGlassLayerSource } from "../engine/interface";
 import type { IRect, ISurface } from "../interface";
-import { radiusToSigma } from "../utils/math.util";
+import { lerp, radiusToSigma, ramp } from "../utils/math.util";
 import { GaussianField } from "./gaussian-field";
 import type { IMenuForeground, IPlate } from "./interface";
+import type { MenuScene } from "./scene";
 import type { SurfaceState } from "./surface-state";
 import { tintAlpha } from "./utils/config.util";
 
@@ -28,6 +34,7 @@ class MenuRenderer {
   private foreground!: Program;
   private downsample!: Program;
   private blurPass!: Program;
+  private composer!: Program;
   private vao: WebGLVertexArrayObject | null = null;
   private fieldTexture: WebGLTexture | null = null;
   private fieldTexWidth: number = 0;
@@ -70,6 +77,7 @@ class MenuRenderer {
     this.regular = new Program(gl, vertex, regularSource);
     this.foreground = new Program(gl, vertex, foregroundSource);
     this.downsample = new Program(gl, vertex, downsampleSource);
+    this.composer = new Program(gl, vertex, composeSource);
     this.blurPass = new Program(
       gl,
       vertex,
@@ -143,6 +151,61 @@ class MenuRenderer {
     gl.useProgram(program.program);
     gl.uniform2f(program.u("uSurfaceOrigin"), surface.x, surface.y);
     gl.uniform2f(program.u("uSurfaceSize"), surface.width, surface.height);
+  }
+
+  private bindPage(program: Program, source: IGlassLayerSource) {
+    const { gl, density } = this;
+    const { box } = source;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, source.texture);
+    gl.uniform1i(program.u("uPage"), 1);
+    gl.uniform4f(program.u("uPageBox"), box.x, box.y, box.w, box.h);
+    gl.uniform1f(program.u("uPageTexels"), source.width / box.w / density);
+    gl.uniform1f(program.u("uPageMaxLod"), source.maxLod);
+    gl.uniform1f(program.u("uDensity"), density);
+  }
+
+  compose(
+    scene: MenuScene,
+    source: IGlassLayerSource,
+  ): IGlassLayerSource | null {
+    const { gl, surface, density, composer } = this;
+    const { width, height } = surface;
+    scene.ensure(gl, width, height);
+    if (!scene.texture) {
+      return null;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, scene.layer);
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, scene.framebuffer);
+    this.bindSurface(composer);
+    this.bindPage(composer, source);
+    gl.uniform1i(composer.u("uLayer"), 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
+    gl.enable(gl.BLEND);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, scene.texture);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    scene.version++;
+    return {
+      texture: scene.texture,
+      width,
+      height,
+      maxLod: Math.floor(Math.log2(Math.max(width, height))),
+      version: scene.version,
+      box: {
+        x: surface.x / density,
+        y: surface.y / density,
+        w: width / density,
+        h: height / density,
+      },
+    };
   }
 
   prepare(state: SurfaceState) {
@@ -354,6 +417,7 @@ class MenuRenderer {
     state: SurfaceState,
     source: IGlassLayerSource,
     target: BlurTarget,
+    detail?: BlurTarget,
   ) {
     const { gl, density } = this;
     const { config, trigger }: SurfaceState = state;
@@ -363,7 +427,8 @@ class MenuRenderer {
     }
     const t: number = Math.min(Math.max(state.materialProgress, 0), 1);
     const mix = (a: number, b: number): number => a + (b - a) * t;
-    const blur: number = Math.max(mix(trigger.blur, config.blur), 0) * density;
+    const blur: number =
+      Math.max(mix(trigger.blur, config.blur), 0) * density * state.form;
     const guard: number =
       Math.max(config.blur, trigger.blur) * density * MENU_RENDERER_BLUR_REACH +
       2;
@@ -375,10 +440,17 @@ class MenuRenderer {
     if (node.isEmpty) {
       return;
     }
-    this.blur(target, source, node, radiusToSigma(blur));
-
     const size: number = Math.min(union.width, union.height) / density;
     const large: number = Math.min(Math.max((size - 56) / 60, 0), 1);
+    this.blur(target, source, node, radiusToSigma(blur));
+    if (detail) {
+      const sigma: number = lerp(
+        ...MENU_RENDERER_DETAIL_SIGMA,
+        ramp(state.size, ...MENU_RENDERER_DETAIL_SIZE),
+      );
+      const soft: number = Math.min(config.blur / MENU_RENDERER_BLUR, 1);
+      this.blur(detail, source, node, sigma * soft * density * state.form);
+    }
     const reach: number =
       (MENU_RENDERER_SHADOW_REACH * large + 4) * density + state.smoothing;
     this.shadowRect.copy(union).inset(-reach, -reach);
@@ -388,13 +460,7 @@ class MenuRenderer {
     const program: Program = this.regular;
     this.bindSurface(program);
     this.bindField(program, state, 2);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, source.texture);
-    gl.uniform1i(program.u("uPage"), 1);
-    const { box }: IGlassLayerSource = source;
-    gl.uniform4f(program.u("uPageBox"), box.x, box.y, box.w, box.h);
-    gl.uniform1f(program.u("uPageTexels"), source.width / box.w / density);
-    gl.uniform1f(program.u("uPageMaxLod"), source.maxLod);
+    this.bindPage(program, source);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, target.texture);
     gl.uniform1i(program.u("uFrost"), 0);
@@ -410,18 +476,38 @@ class MenuRenderer {
       (target.width - 0.5) / allocWidth,
       (target.height - 0.5) / allocHeight,
     );
-    gl.uniform1f(program.u("uDensity"), density);
+    const fine: BlurTarget = detail ?? target;
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, fine.texture);
+    gl.uniform1i(program.u("uDetail"), 3);
+    gl.uniform2f(
+      program.u("uDetailScale"),
+      1 / (fine.scale * fine.allocWidth),
+      1 / (fine.scale * fine.allocHeight),
+    );
+    gl.uniform2f(
+      program.u("uDetailMax"),
+      (fine.width - 0.5) / fine.allocWidth,
+      (fine.height - 0.5) / fine.allocHeight,
+    );
+    gl.uniform1f(
+      program.u("uDetailAmount"),
+      detail ? MENU_RENDERER_DETAIL * large : 0,
+    );
     const bend: number = Math.min(10 + size * 0.54, 66) * 0.64 * density;
     gl.uniform1f(program.u("uLensHeight"), Math.min(size * 0.34, 19) * density);
     gl.uniform1f(
       program.u("uLensAmount"),
       bend *
+        state.form *
         (1 - 0.6 * state.clarity) *
         mix(trigger.refraction, config.refraction),
     );
     gl.uniform1f(program.u("uDark"), state.dark ? 1 : 0);
     gl.uniform1f(program.u("uLarge"), large);
     gl.uniform1f(program.u("uClear"), state.clarity);
+    gl.uniform1f(program.u("uFlat"), state.flat ? 1 : 0);
+    gl.uniform1f(program.u("uForm"), state.form);
     gl.uniform1f(
       program.u("uSaturation"),
       mix(trigger.saturation, config.saturation),
@@ -489,6 +575,7 @@ class MenuRenderer {
       gl.uniform4f(program.u("uPlate"), r.left, r.top, r.right, r.bottom);
       gl.uniform2f(program.u("uPlateLight"), plate.lightX, r.centerY);
       gl.uniform1f(program.u("uPlateReach"), plate.reach);
+      gl.uniform1f(program.u("uPlateRadius"), plate.radius);
       gl.uniform4f(program.u("uPlateInner"), ...plate.inner);
       gl.uniform4f(program.u("uPlateOuter"), ...plate.outer);
       const scale: number = Math.max(
