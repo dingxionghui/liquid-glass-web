@@ -60,11 +60,14 @@ interface IControlMenu extends IControlTile {
   choices: Array<IControlChoice>;
 }
 
-interface IControlFace {
-  control: IControl;
+interface IControlState {
   on: boolean;
   status: string;
   value: number;
+}
+
+interface IControlFace extends IControlState {
+  control: IControl;
   onToggle?: () => void;
 }
 
@@ -76,6 +79,7 @@ export {
   type IControlGlyphPart,
   type IControlLayers,
   type IControlMenu,
+  type IControlState,
   type IControlSymbol,
   type IControlTile,
   type IControlTrace,
