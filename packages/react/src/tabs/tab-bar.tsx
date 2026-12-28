@@ -168,6 +168,7 @@ const TabBarBase: FC<ITabBar> = ({
       data-glass-tabs=""
       className={cn(
         "group/tabs relative isolate flex touch-none items-stretch px-1 select-none",
+        "cursor-grab active:cursor-grabbing",
         className,
       )}
       style={{
@@ -218,7 +219,7 @@ const TabBarBase: FC<ITabBar> = ({
             aria-label={item.label}
             tabIndex={isSelected ? 0 : -1}
             className={cn(
-              "relative flex flex-1 cursor-pointer items-center justify-center rounded-full outline-none",
+              "relative flex flex-1 cursor-[inherit] items-center justify-center rounded-full outline-none",
               "focus-visible:ring-2 focus-visible:ring-white/60",
               "group-data-[glass-mode=gl]/tabs:bg-transparent",
               isSelected && (dark ? "my-1 bg-white/10" : "my-1 bg-black/5"),
@@ -234,7 +235,14 @@ const TabBarBase: FC<ITabBar> = ({
             <span className="flex flex-col items-center gap-0.5 group-data-[glass-mode=gl]/tabs:opacity-0">
               {isSelected ? (item.selectedIcon ?? item.icon) : item.icon}
               {showLabels ? (
-                <span className="text-[10px] font-medium">{item.label}</span>
+                <span
+                  className={cn(
+                    "text-[10px] leading-3 whitespace-nowrap",
+                    isSelected ? "font-semibold" : "font-medium",
+                  )}
+                >
+                  {item.label}
+                </span>
               ) : null}
             </span>
           </button>
@@ -261,7 +269,12 @@ const TabBarBase: FC<ITabBar> = ({
                   >
                     {icon}
                     {showLabels ? (
-                      <span className="text-[10px] font-medium">
+                      <span
+                        className={cn(
+                          "text-[10px] leading-3 whitespace-nowrap",
+                          state === 1 ? "font-semibold" : "font-medium",
+                        )}
+                      >
                         {item.label}
                       </span>
                     ) : null}
