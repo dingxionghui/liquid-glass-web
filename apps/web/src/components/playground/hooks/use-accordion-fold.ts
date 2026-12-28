@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 function useAccordionFold() {
   const [open, setOpen] = useState<number | null>(0);
-  const [folding, setFolding] = useState(false);
   const [room, setRoom] = useState(0);
   const content = useRef<HTMLDivElement>(null);
 
@@ -30,15 +29,12 @@ function useAccordionFold() {
 
   const toggle = (index: number) => {
     setOpen(open === index ? null : index);
-    setFolding(true);
   };
 
   return {
     content,
-    folding,
     open,
     room,
-    settle: () => setFolding(false),
     toggle,
   };
 }
