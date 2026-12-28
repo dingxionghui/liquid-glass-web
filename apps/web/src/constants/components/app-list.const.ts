@@ -122,16 +122,28 @@ const APP_LIST_TABS: Record<TAppTab, Array<TApp>> = {
 };
 
 const APP_LIST_LEAD_ROWS = 7;
-const APP_LIST_TITLE_HEIGHT = 44;
+const APP_LIST_TITLE_SCROLL = 32;
+const APP_LIST_SETTLE_DELAY = 180;
+
+const APP_LIST_EDGE_BLURS = [
+  { blur: "blur(1.5px)", mask: "linear-gradient(#000 70%, transparent)" },
+  { blur: "blur(5px)", mask: "linear-gradient(#000 45%, transparent 90%)" },
+];
+
+const APP_LIST_EDGE_TINT =
+  "linear-gradient(color-mix(in srgb, var(--surface) 97%, transparent), color-mix(in srgb, var(--surface) 95%, transparent) 52%, color-mix(in srgb, var(--surface) 80%, transparent) 65%, color-mix(in srgb, var(--surface) 50%, transparent) 78%, color-mix(in srgb, var(--surface) 18%, transparent) 90%, transparent)";
 
 const APP_LIST_RISE_CLASS =
   "animate-in fade-in slide-in-from-bottom-2 fill-mode-backwards duration-400 ease-out-quint motion-reduce:animate-none";
 
 export {
   APP_LIST_APPS,
+  APP_LIST_EDGE_BLURS,
+  APP_LIST_EDGE_TINT,
   APP_LIST_GLYPHS,
   APP_LIST_LEAD_ROWS,
   APP_LIST_RISE_CLASS,
+  APP_LIST_SETTLE_DELAY,
   APP_LIST_TABS,
-  APP_LIST_TITLE_HEIGHT,
+  APP_LIST_TITLE_SCROLL,
 };
