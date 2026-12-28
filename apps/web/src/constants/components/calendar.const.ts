@@ -13,6 +13,12 @@ const CALENDAR_PAGE_TRANSITION: ITimedSpringTransition = {
   bounce: 0,
 };
 
+const CALENDAR_TITLE_GLIDE: ITimedSpringTransition = {
+  type: "spring",
+  duration: 0.5,
+  bounce: 0,
+};
+
 const CALENDAR_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const CALENDAR_MONTHS: Array<IWheelOption> = Array.from(
@@ -79,6 +85,7 @@ export {
   CALENDAR_PAGE_VARIANTS,
   CALENDAR_SHOWN_FADE,
   CALENDAR_SWIPE_DISTANCE,
+  CALENDAR_TITLE_GLIDE,
   CALENDAR_WEEK_HEIGHT,
   CALENDAR_WEEKDAYS,
   CALENDAR_WHEEL_HEIGHT,
