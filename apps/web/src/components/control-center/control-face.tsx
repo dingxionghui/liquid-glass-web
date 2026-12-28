@@ -1,8 +1,8 @@
 import { motion } from "motion/react";
 import chevrons from "@/assets/symbols/playground/chevron.up.chevron.down.medium.svg?raw";
-import { NumericLabel } from "@/components/ui/numeric-text";
 import { SfSymbol } from "@/components/ui/sf-symbol";
-import { NUMERIC_TEXT_GLIDE } from "@/constants/components/numeric-text.const";
+import { CONTROL_CENTER_STATUS_GLIDE } from "@/constants/components/control-center.const";
+import { NumericText } from "@liquid-glass/react/numeric-text";
 import { cn } from "@liquid-glass/react/utils/cn";
 import { registerComponent } from "@liquid-glass/react/utils/register-component";
 import { ControlGlyph } from "./control-glyph";
@@ -69,12 +69,14 @@ const ControlFaceBase = ({
           {title}
         </div>
         <span className="flex items-center gap-1 whitespace-nowrap">
-          <NumericLabel text={status} value={value} />
+          <NumericText value={value} className="tabular-nums">
+            {status}
+          </NumericText>
           {onToggle ? (
             <motion.span
               layout="position"
               layoutDependency={status}
-              transition={NUMERIC_TEXT_GLIDE}
+              transition={CONTROL_CENTER_STATUS_GLIDE}
               className="grid"
             >
               <SfSymbol svg={chevrons} className="text-[9px]" />
