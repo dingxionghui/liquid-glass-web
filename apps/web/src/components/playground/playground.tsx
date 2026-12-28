@@ -42,10 +42,11 @@ const PlaygroundBase = () => {
         </PlaygroundColumn>
         <PlaygroundColumn>
           <PlaygroundPhoto />
-          <PlaygroundAccordion />
-          <PlaygroundButtons />
-          <PlaygroundStepper />
-          <PlaygroundPeriod />
+          <PlaygroundAccordion>
+            <PlaygroundButtons />
+            <PlaygroundStepper />
+            <PlaygroundPeriod />
+          </PlaygroundAccordion>
         </PlaygroundColumn>
         <PlaygroundColumn className="@min-[600px]:col-span-2 @min-[600px]:grid @min-[600px]:grid-cols-subgrid @min-[600px]:items-start @min-[840px]:col-span-1 @min-[840px]:flex @min-[840px]:items-stretch">
           <PlaygroundColumn>
