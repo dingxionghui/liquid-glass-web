@@ -5,11 +5,7 @@ import {
   MENU_JELLY_GLOW_IN,
   MENU_JELLY_GLOW_OUT,
   MENU_JELLY_LIGHT_FOLLOW,
-  MENU_JELLY_REACH,
-  MENU_JELLY_SHIFT,
   MENU_JELLY_SPRING,
-  MENU_JELLY_SQUASH,
-  MENU_JELLY_STRETCH,
 } from "../constants/menu-jelly.const";
 import type { RectF } from "../primitives/rect";
 import { Spring } from "../primitives/spring";
@@ -71,11 +67,6 @@ class Jelly {
     this.dragY.target(0, MENU_JELLY_SPRING);
   }
 
-  releaseDrag() {
-    this.dragX.target(0, MENU_JELLY_SPRING);
-    this.dragY.target(0, MENU_JELLY_SPRING);
-  }
-
   hover(x: number, y: number) {
     this.touched = false;
     this.light(x, y);
@@ -112,40 +103,6 @@ class Jelly {
     this.dragY.advance(seconds);
     this.lightX.advance(seconds);
     this.lightY.advance(seconds);
-  }
-
-  deformMenu(
-    out: RectF,
-    awayX: number,
-    awayY: number,
-    density: number,
-    amount: number,
-  ) {
-    const reach: number = MENU_JELLY_REACH * density;
-    const dx: number = this.dragX.value;
-    const dy: number = this.dragY.value;
-    const pullX: number = Math.tanh((dx * awayX) / reach);
-    const pullY: number = Math.tanh((dy * awayY) / reach);
-    const width: number =
-      out.width +
-      (MENU_JELLY_STRETCH * pullX - MENU_JELLY_SQUASH * pullY) *
-        density *
-        amount;
-    const height: number =
-      out.height +
-      (MENU_JELLY_STRETCH * pullY - MENU_JELLY_SQUASH * pullX) *
-        density *
-        amount;
-    const centerX: number =
-      out.centerX + MENU_JELLY_SHIFT * Math.tanh(dx / reach) * density * amount;
-    const centerY: number =
-      out.centerY + MENU_JELLY_SHIFT * Math.tanh(dy / reach) * density * amount;
-    out.set(
-      centerX - width / 2,
-      centerY - height / 2,
-      centerX + width / 2,
-      centerY + height / 2,
-    );
   }
 
   swell(height: number, density: number, amount: number): number {
