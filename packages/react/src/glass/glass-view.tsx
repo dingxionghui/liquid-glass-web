@@ -20,6 +20,7 @@ const GlassViewBase: FC<IGlassView> = ({
   tint,
   blur,
   refraction,
+  arrow = null,
   className,
   style,
   ref,
@@ -52,8 +53,9 @@ const GlassViewBase: FC<IGlassView> = ({
       tint: parseRgba(tint),
       blur,
       refraction,
+      arrow,
     }),
-    [variant, interactive, colorScheme, tint, blur, refraction],
+    [variant, interactive, colorScheme, tint, blur, refraction, arrow],
   );
   const latest: RefObject<IGlassShapeOptions> =
     useRef<IGlassShapeOptions>(options);
