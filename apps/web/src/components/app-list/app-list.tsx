@@ -1,23 +1,52 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   APP_LIST_LEAD_ROWS,
   APP_LIST_RISE_CLASS,
+  APP_LIST_SETTLE_DELAY,
   APP_LIST_TABS,
-  APP_LIST_TITLE_HEIGHT,
+  APP_LIST_TITLE_SCROLL,
 } from "@/constants/components/app-list.const";
 import { cn } from "@liquid-glass/react/utils/cn";
 import { registerComponent } from "@liquid-glass/react/utils/register-component";
+import { AppListEdge } from "./app-list-edge";
 import { AppRows } from "./app-rows";
 import type { IAppList, TAppTab } from "./interface";
-import { riseStyle } from "./utils/app-list.util";
+import { riseStyle, settledTop } from "./utils/app-list.util";
 
 const AppListBase = ({ tab, label }: IAppList) => {
   const scroller = useRef<HTMLDivElement>(null);
+  const pause = useRef<number>(undefined);
   const offsets = useRef<Map<TAppTab, number>>(new Map<TAppTab, number>());
   const [collapsed, setCollapsed] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  const track = (top: number) => {
+    setCollapsed(top > APP_LIST_TITLE_SCROLL - 1);
+    setScrolled(top > APP_LIST_TITLE_SCROLL + 1);
+  };
+
+  const hold = () => clearTimeout(pause.current);
+
+  const settle = (element: HTMLDivElement) => {
+    hold();
+    if (CSS.supports("font", "-apple-system-body")) {
+      return;
+    }
+    pause.current = window.setTimeout(() => {
+      const top = settledTop(element.scrollTop);
+      if (top !== element.scrollTop) {
+        element.scrollTo({ top, behavior: "smooth" });
+      }
+    }, APP_LIST_SETTLE_DELAY);
+  };
+
+  useEffect(() => () => clearTimeout(pause.current), []);
 
   useLayoutEffect(() => {
-    scroller.current?.scrollTo(0, offsets.current.get(tab) ?? 0);
+    hold();
+    const top = offsets.current.get(tab) ?? 0;
+    scroller.current?.scrollTo(0, top);
+    track(top);
   }, [tab]);
 
   const names = APP_LIST_TABS[tab];
@@ -30,20 +59,24 @@ const AppListBase = ({ tab, label }: IAppList) => {
         tabIndex={0}
         className="no-scrollbar absolute inset-0 overflow-y-auto outline-none"
         onScroll={(e) => {
-          const top = e.currentTarget.scrollTop;
-          offsets.current.set(tab, top);
-          setCollapsed(top > APP_LIST_TITLE_HEIGHT);
+          hold();
+          offsets.current.set(tab, e.currentTarget.scrollTop);
+          track(e.currentTarget.scrollTop);
         }}
+        onScrollEnd={(e) => settle(e.currentTarget)}
+        onWheel={hold}
+        onTouchStart={hold}
       >
         <div key={tab} className="pb-24">
-          <div
-            aria-hidden="true"
-            className={cn(
-              "px-6 pt-6 pb-2 text-[28px] leading-9 font-semibold tracking-[-0.02em] text-foreground",
-              APP_LIST_RISE_CLASS,
-            )}
-          >
-            {label}
+          <div aria-hidden="true" className={APP_LIST_RISE_CLASS}>
+            <div
+              className={cn(
+                "px-6 pt-9 pb-2 text-[28px] leading-9 font-semibold tracking-[-0.02em] text-foreground transition-opacity duration-200 ease-in-out safari:duration-300 safari:ease-out",
+                collapsed && "opacity-0",
+              )}
+            >
+              {label}
+            </div>
           </div>
           <AppRows names={names.slice(0, APP_LIST_LEAD_ROWS)} from={1} />
           {tab === "home" ? (
@@ -65,15 +98,12 @@ const AppListBase = ({ tab, label }: IAppList) => {
           />
         </div>
       </div>
-      <div
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute inset-x-0 top-0 h-16 bg-linear-to-b from-surface from-45% to-transparent pt-3.5 text-center text-[15px] leading-5 font-semibold text-foreground transition-opacity duration-200",
-          collapsed ? "opacity-100" : "opacity-0",
-        )}
-      >
-        {label}
-      </div>
+      <AppListEdge
+        key={tab}
+        label={label}
+        collapsed={collapsed}
+        scrolled={scrolled}
+      />
     </>
   );
 };
