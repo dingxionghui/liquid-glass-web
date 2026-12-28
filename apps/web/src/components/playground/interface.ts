@@ -62,12 +62,17 @@ interface IPlaygroundTab {
   size: string;
 }
 
+interface IAccordion {
+  children: ReactNode;
+}
+
 interface IColumn {
   className?: string;
   children: ReactNode;
 }
 
 export {
+  type IAccordion,
   type IColumn,
   type ILevel,
   type ILevelDrag,
