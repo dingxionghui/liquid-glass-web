@@ -1,2 +1,3 @@
 export { AppList } from "./app-list";
-export type { TAppTab } from "./interface";
+export type { TApp, TAppTab } from "./interface";
+export { appGlyph } from "./utils/app-list.util";
