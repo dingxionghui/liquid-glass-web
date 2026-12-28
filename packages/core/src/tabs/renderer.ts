@@ -88,11 +88,8 @@ class TabRenderer {
       layers.allocWidth,
       layers.allocHeight,
     );
-    gl.uniform4f(program.u("uContent"), ...p.content);
-    gl.uniform2f(program.u("uHover"), p.hoverIndex, p.hover);
     gl.uniform1f(program.u("uLensVisible"), p.lens.visible ? 1 : 0);
     gl.uniform1f(program.u("uHighlight"), p.highlight);
-    gl.uniform1f(program.u("uDark"), p.dark ? 1 : 0);
     gl.uniform2f(
       program.u("uAberration"),
       (p.lens.height / 19) * p.lens.lift,
@@ -133,6 +130,9 @@ class TabRenderer {
     gl.uniform3f(program.u("uTabs"), p.firstTab, p.step, p.count);
     gl.uniform1f(program.u("uSourceScale"), p.sourceScale);
     gl.uniform4f(program.u("uAccent"), ...p.accent);
+    gl.uniform4f(program.u("uContent"), ...p.content);
+    gl.uniform1f(program.u("uActive"), p.active);
+    gl.uniform1f(program.u("uDark"), p.dark ? 1 : 0);
 
     const h: number = lens.height;
     const lift: number = lens.lift;
