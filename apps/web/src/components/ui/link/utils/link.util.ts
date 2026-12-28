@@ -4,7 +4,7 @@ import type { TLinkClick } from "../interface";
 
 function followLink(
   event: MouseEvent<HTMLAnchorElement>,
-  { href, onClick, target }: TLinkClick,
+  { href, onClick, target, follow = navigate }: TLinkClick,
 ) {
   onClick?.(event);
   const modified =
@@ -16,7 +16,7 @@ function followLink(
     return;
   }
   event.preventDefault();
-  navigate(href);
+  follow(href, event.currentTarget);
 }
 
 export { followLink };
