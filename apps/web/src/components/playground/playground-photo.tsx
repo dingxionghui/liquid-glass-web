@@ -1,19 +1,19 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { GlassView, MotionGlassLens } from "@liquid-glass/react";
+import { motion } from "motion/react";
+import { GlassBackdrop, GlassView, MotionGlassLens } from "@liquid-glass/react";
 import { SfSymbol } from "@/components/ui/sf-symbol";
 import {
   PLAYGROUND_LOUPE_INSET,
   PLAYGROUND_LOUPE_SIZE,
   PLAYGROUND_PHOTO_ARROWS,
-  PLAYGROUND_PHOTO_VIEWS,
 } from "@/constants/components/playground.const";
 import { cn } from "@liquid-glass/react/utils/cn";
 import { registerComponent } from "@liquid-glass/react/utils/register-component";
+import { usePhotoSlide } from "./hooks/use-photo-slide";
 import type { IPhotoReach } from "./interface";
-import { turnView } from "./utils/playground.util";
 
 const PlaygroundPhotoBase = () => {
-  const [view, setView] = useState(0);
+  const { sliding, transform, turn } = usePhotoSlide();
   const photo = useRef<HTMLDivElement>(null);
   const [reach, setReach] = useState<IPhotoReach>({ x: 0, y: 0 });
 
@@ -39,14 +39,20 @@ const PlaygroundPhotoBase = () => {
   }, []);
 
   return (
-    <div ref={photo} className="relative h-[212px] text-white">
+    <GlassBackdrop
+      ref={photo}
+      source="media"
+      data-glass-ignore={sliding ? "" : undefined}
+      className="relative h-[212px] text-white"
+    >
       <div className="absolute inset-0 overflow-hidden rounded-[28px]">
-        <img
+        <motion.img
+          data-glass-source=""
           src="/media/cat.jpg"
           alt="A ginger cat asleep among daisies"
           draggable={false}
-          style={{ translate: PLAYGROUND_PHOTO_VIEWS[view] }}
-          className="w-[170%] max-w-none transition-[translate] duration-600 ease-out-quint select-none motion-reduce:transition-none"
+          style={{ transform }}
+          className="w-[170%] max-w-none will-change-transform select-none"
         />
       </div>
       {PLAYGROUND_PHOTO_ARROWS.map(({ label, svg, by, side }) => (
@@ -59,7 +65,7 @@ const PlaygroundPhotoBase = () => {
           <button
             type="button"
             aria-label={label}
-            onClick={() => setView(turnView(view, by))}
+            onClick={() => turn(by)}
             className="grid size-full place-items-center rounded-full"
           >
             <SfSymbol svg={svg} className="text-[15px]" />
@@ -68,7 +74,6 @@ const PlaygroundPhotoBase = () => {
       ))}
       <MotionGlassLens
         variant="loupe"
-        live
         drag
         dragMomentum={false}
         dragConstraints={{
@@ -82,7 +87,7 @@ const PlaygroundPhotoBase = () => {
         aria-label="Loupe"
         className="absolute top-[calc(50%-3rem)] left-[calc(50%-3rem)] z-50 size-24 cursor-grab touch-none rounded-full active:cursor-grabbing"
       />
-    </div>
+    </GlassBackdrop>
   );
 };
 
