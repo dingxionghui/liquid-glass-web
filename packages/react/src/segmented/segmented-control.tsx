@@ -9,20 +9,17 @@ import type { FC, KeyboardEvent, MouseEvent, RefObject } from "react";
 import { createPortal } from "react-dom";
 import { BackdropContext } from "../glass";
 import { TAB_BAR_MARGIN } from "@liquid-glass/core/constants/tab-bar";
+import { SEGMENTED_GEOMETRY } from "../constants/segmented.const";
 import { useSystemDark } from "../hooks/use-system-dark";
 import { parseRgba } from "@liquid-glass/core";
 import type { Backdrop } from "@liquid-glass/core";
 import { GlassTabBar } from "@liquid-glass/core/tabs";
-import type { ITabBarGeometry, ITabBarOptions } from "@liquid-glass/core/tabs";
+import type { ITabBarOptions } from "@liquid-glass/core/tabs";
 import { cn } from "../utils/cn.util";
 import { createCompoundComponent } from "../utils/create-compound-component.util";
 import type { ISegmentedControl, ISegmentedControlItem } from "./interface";
 import { SegmentedControlItem } from "./segmented-control-item";
-import {
-  nextSegmentIndex,
-  segmentedGeometry,
-  segmentsOf,
-} from "./utils/segmented.util";
+import { nextSegmentIndex, segmentsOf } from "./utils/segmented.util";
 
 const SegmentedControlBase: FC<ISegmentedControl> = ({
   value,
@@ -82,10 +79,6 @@ const SegmentedControlBase: FC<ISegmentedControl> = ({
     colorScheme === "auto" ? systemIsDark : colorScheme === "dark";
   const content: string = contentColor ?? (dark ? "#fff" : "#111113");
   const accent: string = accentColor ?? content;
-  const geometry: ITabBarGeometry = useMemo<ITabBarGeometry>(
-    (): ITabBarGeometry => segmentedGeometry(height),
-    [height],
-  );
 
   const options: ITabBarOptions = useMemo<ITabBarOptions>(
     (): ITabBarOptions => ({
@@ -96,7 +89,7 @@ const SegmentedControlBase: FC<ISegmentedControl> = ({
       content: parseRgba(content),
       blur,
       refraction,
-      geometry,
+      geometry: SEGMENTED_GEOMETRY,
       onSelect: select,
       slot: (index: number, isSelected: boolean): HTMLElement | null =>
         slots.current[index * 2 + (isSelected ? 1 : 0)] ?? null,
@@ -109,7 +102,6 @@ const SegmentedControlBase: FC<ISegmentedControl> = ({
       content,
       blur,
       refraction,
-      geometry,
       select,
     ],
   );
@@ -166,6 +158,7 @@ const SegmentedControlBase: FC<ISegmentedControl> = ({
       data-glass-segmented=""
       className={cn(
         "group/segmented relative isolate inline-grid touch-none auto-cols-fr grid-flow-col select-none",
+        "cursor-grab active:cursor-grabbing",
         disabled && "pointer-events-none opacity-45",
         className,
       )}
@@ -220,7 +213,7 @@ const SegmentedControlBase: FC<ISegmentedControl> = ({
             tabIndex={isSelected ? 0 : -1}
             disabled={disabled}
             className={cn(
-              "relative flex cursor-pointer items-center justify-center rounded-full px-[9px] text-[13px] whitespace-nowrap outline-none",
+              "relative flex cursor-[inherit] items-center justify-center rounded-full px-[9px] text-[13px] whitespace-nowrap outline-none",
               "focus-visible:ring-2 focus-visible:ring-current/50",
               isSelected &&
                 "m-0.5 group-data-[glass-mode=gl]/segmented:m-0 group-data-[glass-mode=gl]/segmented:bg-transparent",
