@@ -1,4 +1,7 @@
-import { MENU_RENDERER_TINT_ALPHA } from "../../constants/menu-renderer.const";
+import {
+  MENU_RENDERER_BLUR,
+  MENU_RENDERER_TINT_ALPHA,
+} from "../../constants/menu-renderer.const";
 import type {
   IMenuConfig,
   IMenuTriggerConfig,
@@ -37,7 +40,7 @@ function resolveMenuConfig(
   config: IMenuConfig | undefined,
 ): IResolvedMenuConfig {
   return {
-    blur: config?.blur ?? 25,
+    blur: config?.blur ?? MENU_RENDERER_BLUR,
     morphBlur: config?.morphBlur ?? 1,
     tintColor: parseColor(config?.tintColor),
     tintOpacity: config?.tintOpacity ?? null,
