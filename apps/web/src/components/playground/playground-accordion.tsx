@@ -17,13 +17,10 @@ import type { IAccordion } from "./interface";
 import { PlaygroundColumn } from "./playground-column";
 
 const PlaygroundAccordionBase = ({ children }: IAccordion) => {
-  const { content, folding, open, room, settle, toggle } = useAccordionFold();
+  const { content, open, room, toggle } = useAccordionFold();
   const id = useId();
   return (
-    <div
-      data-glass-ignore={folding ? "" : undefined}
-      style={{ minHeight: room }}
-    >
+    <div data-glass-ignore="" style={{ minHeight: room }}>
       <div ref={content}>
         <PlaygroundColumn>
           <GlassView className="rounded-[28px] p-1.5">
@@ -65,7 +62,6 @@ const PlaygroundAccordionBase = ({ children }: IAccordion) => {
                     initial={false}
                     animate={{ height: shown ? "auto" : 0 }}
                     transition={PLAYGROUND_ACCORDION_FOLD}
-                    onAnimationComplete={settle}
                     inert={!shown}
                     className="overflow-hidden"
                   >
