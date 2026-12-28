@@ -17,6 +17,7 @@ import type {
   IMediaBackdropOptions,
 } from "../backdrop/interface";
 import { MediaBackdrop } from "../backdrop/media-backdrop";
+import { SceneBackdrop } from "../backdrop/scene-backdrop";
 import type { IGlassOptics, IRect } from "../interface";
 import { readRadius } from "../utils/style.util";
 import type {
@@ -318,6 +319,10 @@ class GlassEngine {
     options?: IMediaBackdropOptions,
   ): Backdrop {
     return new MediaBackdrop(root, () => this.wake(), options);
+  }
+
+  createSceneBackdrop(host: HTMLElement, cover: () => IRect | null): Backdrop {
+    return new SceneBackdrop(host, cover, () => this.wake());
   }
 
   releaseBackdrop(backdrop: Backdrop) {
