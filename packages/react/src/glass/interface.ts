@@ -2,6 +2,7 @@ import type { MotionProps, MotionValue } from "motion/react";
 import type { ComponentProps, CSSProperties } from "react";
 import type { IGlassOptics, TGlassVariant } from "@liquid-glass/core";
 import type {
+  IGlassArrow,
   TGlassColorScheme,
   TGlassMaterial,
 } from "@liquid-glass/core/container";
@@ -37,6 +38,7 @@ interface IGlassView extends ComponentProps<"div"> {
   tint?: string;
   blur?: number;
   refraction?: number;
+  arrow?: IGlassArrow | null;
 }
 
 type TMotionGlassView = Omit<IGlassView, keyof MotionProps> & MotionProps;
