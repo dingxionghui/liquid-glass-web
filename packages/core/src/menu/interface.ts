@@ -16,6 +16,7 @@ interface IMenuAnchorOptions {
   triggerConfig: IResolvedTriggerConfig;
   onSelect: (event: IMenuSelectEvent) => void;
   onOpenChange: (open: boolean) => void;
+  onClosed?: () => void;
   iconElement: (slot: number) => HTMLElement | null;
 }
 
@@ -35,6 +36,7 @@ interface IPlateColors {
 
 interface IPlate extends IPlateColors {
   rect: RectF;
+  radius: number;
   lightX: number;
   reach: number;
 }
@@ -60,7 +62,10 @@ interface IMenuSessionHost {
   invalidate(): void;
   haptic(): void;
   onHighlight(row: MenuRow | null): void;
+  onLevelChange(): void;
 }
+
+type TMenuControlVariant = "menu" | "compact" | "palette";
 
 type TMenuScheme = "light" | "dark";
 
@@ -84,7 +89,10 @@ type TMenuIconName =
   | "heart"
   | "folder"
   | "sort"
-  | "clock";
+  | "clock"
+  | "circle"
+  | "columns"
+  | "minus";
 
 interface IMenuConfig {
   blur?: number;
@@ -138,6 +146,41 @@ interface IMenuRowItem {
   keepOpen?: boolean;
   separator?: boolean;
   heading?: boolean;
+  tint?: string;
+  items?: Array<IMenuRowItem>;
+  controls?: Array<IMenuRowItem>;
+  section?: Array<IMenuRowItem>;
+  variant?: TMenuControlVariant;
+  picks?: boolean;
+  fills?: boolean;
+}
+
+interface IMenuCell {
+  group: IMenuRowItem;
+  variant: TMenuControlVariant;
+  column: number;
+  count: number;
+}
+
+interface IMenuCellShape {
+  limit: number;
+  height: number;
+  radius: number;
+}
+
+interface IMenuHeader {
+  item: IMenuRowItem;
+  checks: boolean;
+}
+
+interface IMenuStackOptions {
+  density: number;
+  target: RectF;
+  trigger: RectF;
+  pivotX: number;
+  opensAbove: boolean;
+  windowWidth: number;
+  windowHeight: number;
 }
 
 interface IMenuSelectEvent {
@@ -177,13 +220,17 @@ interface IResolvedTriggerConfig {
 export {
   type IMenuAbsorb,
   type IMenuAnchorOptions,
+  type IMenuCell,
+  type IMenuCellShape,
   type IMenuConfig,
   type IMenuForeground,
+  type IMenuHeader,
   type IMenuOrigin,
   type IMenuRowItem,
   type IMenuSelectEvent,
   type IMenuSessionHost,
   type IMenuShrink,
+  type IMenuStackOptions,
   type IMenuTriggerConfig,
   type IPlate,
   type IPlateColors,
@@ -191,6 +238,7 @@ export {
   type IResolvedTriggerConfig,
   type TMenuAlignment,
   type TMenuColorScheme,
+  type TMenuControlVariant,
   type TMenuIconBuilder,
   type TMenuIconName,
   type TMenuMorphOrigin,
