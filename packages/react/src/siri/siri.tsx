@@ -120,7 +120,7 @@ const SiriBase = ({
         className={cn(
           "absolute top-0 left-1/2 overflow-hidden text-white [-webkit-tap-highlight-color:transparent]",
           "bg-black/85 backdrop-blur-xl data-[glass-mode=gl]:bg-transparent data-[glass-mode=gl]:backdrop-blur-none",
-          "data-[glass-mode=css]:transition-[width,height,transform,border-radius] data-[glass-mode=css]:duration-300",
+          "data-[glass-mode=css]:transition-[width,height,transform,border-radius,visibility] data-[glass-mode=css]:duration-300",
           away ? "pointer-events-none" : "pointer-events-auto",
           phase === "idle" ? "touch-manipulation" : "touch-none",
         )}
