@@ -98,17 +98,24 @@ function drawSvg(
   if (svgTaints) {
     return;
   }
-  const key = `${color}|${cacheKey}|${Math.round(box.w)}x${Math.round(box.h)}`;
+  const { fill, stroke } = getComputedStyle(svg);
+  const key = `${color}|${fill}|${stroke}|${cacheKey}|${Math.round(box.w)}x${Math.round(box.h)}`;
   let entry: ISvgImage | undefined = svgImages.get(svg);
   if (entry?.key !== key) {
-    entry = { key, image: svgImage(svg, color, box) };
+    const previous =
+      entry && isLoaded(entry.image, undefined) ? entry.image : entry?.previous;
+    entry = { key, image: svgImage(svg, color, box), previous };
     svgImages.set(svg, entry);
   }
-  if (!isLoaded(entry.image, onStale)) {
+  const image = isLoaded(entry.image, onStale) ? entry.image : entry.previous;
+  if (!image) {
     return;
   }
-  if (isClean(entry.image)) {
-    ctx.drawImage(entry.image, box.x, box.y, box.w, box.h);
+  if (image === entry.image) {
+    entry.previous = undefined;
+  }
+  if (isClean(image)) {
+    ctx.drawImage(image, box.x, box.y, box.w, box.h);
   } else {
     svgTaints = true;
   }
