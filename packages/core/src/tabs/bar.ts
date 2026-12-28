@@ -1,22 +1,20 @@
 import {
   TAB_BAR_DEFAULT_INTERVAL,
   TAB_BAR_GEOMETRY,
-  TAB_BAR_HOVER_IN,
-  TAB_BAR_HOVER_OUT,
   TAB_BAR_MARGIN,
   TAB_BAR_MAX_DENSITY,
   TAB_BAR_MAX_SKIPPED_FRAMES,
   TAB_BAR_SOURCE_SCALE,
   TAB_BAR_TAP_SLOP,
   TAB_BAR_TRACK_FILL,
-  TAB_BAR_TRACK_FILL_ALPHA,
+  TAB_BAR_TRACK_FILL_DARK,
+  TAB_BAR_TRACK_FILL_LIGHT,
 } from "../constants/tab-bar.const";
 import { darkQuery, reducedMotionQuery } from "../utils/media-query.util";
 import type { Backdrop } from "../backdrop/backdrop";
 import { BlurTarget } from "../primitives/blur-target";
 import { LayerTexture } from "../primitives/layer-texture";
 import { RectF } from "../primitives/rect";
-import { Spring } from "../primitives/spring";
 import { GlassEngine } from "../engine/engine";
 import type {
   IGlassLayer,
@@ -67,8 +65,6 @@ class GlassTabBar implements IGlassLayer {
   private readonly barRect: RectF = new RectF();
   private last: number = 0;
   private drag: ITabDrag | null = null;
-  private hoverIndex: number = -1;
-  private readonly hover: Spring = new Spring(0.002, 0.02);
   private detach: (() => void) | null = null;
 
   constructor(
@@ -206,24 +202,6 @@ class GlassTabBar implements IGlassLayer {
     el.addEventListener(
       "pointermove",
       (e: PointerEvent) => {
-        if (e.pointerType === "mouse" && !this.drag) {
-          this.hoverAt(this.layout.indexAt(localX(e)));
-        }
-      },
-      { signal, passive: true },
-    );
-    el.addEventListener(
-      "pointerleave",
-      (e: PointerEvent) => {
-        if (e.pointerType === "mouse") {
-          this.hoverAt(-1);
-        }
-      },
-      { signal },
-    );
-    el.addEventListener(
-      "pointermove",
-      (e: PointerEvent) => {
         const drag: ITabDrag | null = this.drag;
         const m: TabMotion | null = this.motion;
         if (!drag || !m || e.pointerId !== drag.id) {
@@ -295,22 +273,6 @@ class GlassTabBar implements IGlassLayer {
     return () => stop.abort();
   }
 
-  private hoverAt(index: number) {
-    if (index === this.hoverIndex && index >= 0) {
-      return;
-    }
-    if (index < 0) {
-      this.hover.target(0, TAB_BAR_HOVER_OUT);
-    } else {
-      if (index !== this.hoverIndex) {
-        this.hover.reset(0);
-      }
-      this.hoverIndex = index;
-      this.hover.target(1, TAB_BAR_HOVER_IN);
-    }
-    this.wake();
-  }
-
   wake() {
     this.engine?.wake();
   }
@@ -335,9 +297,7 @@ class GlassTabBar implements IGlassLayer {
         );
     this.last = now;
     m.advance(seconds);
-    this.hover.advance(seconds);
-    const running: boolean =
-      m.needsFrame || this.drag !== null || !this.hover.isSettled;
+    const running: boolean = m.needsFrame || this.drag !== null;
     if (!running) {
       this.last = 0;
     }
@@ -494,8 +454,9 @@ class GlassTabBar implements IGlassLayer {
     glass.surfaceOpacity = 1;
     glass.dark = dark;
     glass.trigger.tintColor = TAB_BAR_TRACK_FILL;
-    glass.trigger.tintOpacity =
-      geometry.equal && !dark ? TAB_BAR_TRACK_FILL_ALPHA : 0;
+    const fill = dark ? TAB_BAR_TRACK_FILL_DARK : TAB_BAR_TRACK_FILL_LIGHT;
+    glass.trigger.tintOpacity = geometry.equal ? fill : 0;
+    glass.flat = geometry.equal;
     const glow: number = geometry.equal ? 0 : m.glowProgress;
     const radius: number =
       Math.min(0.75 * short, 80) * density * (1 + 3 * m.dissipationProgress);
@@ -531,9 +492,8 @@ class GlassTabBar implements IGlassLayer {
         count,
         sourceScale: geometry.equal ? 1 : 1 + TAB_BAR_SOURCE_SCALE * press,
         accent,
+        active: this.drag ? layout.indexAt(lensX / density) : options.selected,
         content,
-        hoverIndex: this.hoverIndex,
-        hover: this.hover.value,
         lens,
         highlight: press,
         dark,
