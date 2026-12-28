@@ -59,7 +59,8 @@ const MenuTriggerBase: FC<IMenuTrigger> = ({
 
   const triggerConfig: IMenuTriggerConfig | undefined = useStable(config);
   const menuConfig: IMenuConfig | undefined = useStable(menu.content?.config);
-  const { content, items, scheme, select, openChange }: IMenuContext = menu;
+  const { content, items, scheme, select, openChange, closed }: IMenuContext =
+    menu;
   const width: number | undefined = content?.width;
   const alignment: TMenuAlignment = content?.alignment ?? "auto";
   const fontFamily: string | undefined = content?.fontFamily;
@@ -74,6 +75,7 @@ const MenuTriggerBase: FC<IMenuTrigger> = ({
         triggerConfig: resolveTriggerConfig(triggerConfig),
         onSelect: select,
         onOpenChange: openChange,
+        onClosed: closed,
         iconElement: (slot: number): HTMLDivElement | null =>
           slots.current[slot] ?? null,
       };
@@ -99,6 +101,7 @@ const MenuTriggerBase: FC<IMenuTrigger> = ({
       triggerConfig,
       select,
       openChange,
+      closed,
     ]);
   const latestOptions: RefObject<IMenuAnchorOptions> =
     useRef<IMenuAnchorOptions>(options);
