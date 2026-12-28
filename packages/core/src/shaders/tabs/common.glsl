@@ -18,6 +18,8 @@ uniform vec3 uTabs;
 uniform float uSourceScale;
 uniform float uSegmented;
 uniform vec4 uAccent;
+uniform vec4 uContent;
+uniform float uActive;
 
 uniform vec2 uLensCenter;
 uniform vec2 uLensHalf;
@@ -25,6 +27,7 @@ uniform float uLensHeight;
 uniform float uLift;
 uniform float uMaterialOpacity;
 uniform float uRest;
+uniform float uDark;
 uniform float uBelowAmount;
 uniform vec2 uInner;
 uniform vec2 uPortal;
@@ -67,12 +70,27 @@ float rowAt(sampler2D row, vec2 rowPoint) {
   return textureLod(row, uv, 0.0).a;
 }
 
-vec4 lifted(vec2 v) {
+vec3 vibrantTint(vec3 tint, vec3 body) {
+  const mat3 LIGHT = mat3(0.868, -0.1, -0.034, 0.054, 1.134, -0.023, -0.058, -0.071, 0.894);
+  const mat3 DARK = mat3(0.969, 0.045, 0.005, 0.267, 1.264, 0.072, 0.171, 0.074, 1.192);
+  float luma = dot(body, vec3(0.2126, 0.7152, 0.0722));
+  vec3 light = LIGHT * tint + vec3(0.355, 0.345, 0.353) * luma - vec3(0.301, 0.332, 0.288);
+  vec3 dark = DARK * tint + vec3(0.53, 0.65, 0.566) * luma - vec3(0.204, 0.214, 0.063);
+  float chroma = max(max(tint.r, tint.g), tint.b) - min(min(tint.r, tint.g), tint.b);
+  vec3 vibrant = clamp(mix(light, dark, uDark), 0.0, 1.0);
+  return mix(tint, vibrant, smoothstep(0.05, 0.35, chroma));
+}
+
+vec4 lifted(vec2 v, vec3 body) {
   vec2 rowPoint = toLayout(v);
   float tab = tabAt(rowPoint.x);
   vec2 c = vec2(uTabs.x + tab * uTabs.y, uRowSize.y * 0.5);
+  if (uSegmented > 0.5 && abs(tab - uActive) > 0.5) {
+    return vec4(uContent.rgb, 1.0) * uContent.a * rowAt(uRowNormal, rowPoint);
+  }
   float m = rowAt(uRowSelected, c + (rowPoint - c) / uSourceScale);
-  return vec4(uAccent.rgb, 1.0) * uAccent.a * m;
+  vec3 accent = uSegmented > 0.5 ? uAccent.rgb : vibrantTint(uAccent.rgb, body);
+  return vec4(accent, 1.0) * uAccent.a * m;
 }
 
 vec3 lensField(vec2 v) {
