@@ -2,7 +2,6 @@ import { AnimatePresence, motion } from "motion/react";
 import { useRef, useState } from "react";
 import chevronRight from "@/assets/symbols/playground/chevron.right.semibold.svg?raw";
 import { GlassView } from "@liquid-glass/react";
-import { NumericLabel } from "@/components/ui/numeric-text";
 import { SfSymbol } from "@/components/ui/sf-symbol";
 import {
   CALENDAR_ARROWS,
@@ -13,11 +12,12 @@ import {
   CALENDAR_PAGE_VARIANTS,
   CALENDAR_SHOWN_FADE,
   CALENDAR_SWIPE_DISTANCE,
+  CALENDAR_TITLE_GLIDE,
   CALENDAR_WEEK_HEIGHT,
   CALENDAR_WEEKDAYS,
   CALENDAR_WHEEL_HEIGHT,
 } from "@/constants/components/calendar.const";
-import { NUMERIC_TEXT_GLIDE } from "@/constants/components/numeric-text.const";
+import { NumericText } from "@liquid-glass/react/numeric-text";
 import { cn } from "@liquid-glass/react/utils/cn";
 import { registerComponent } from "@liquid-glass/react/utils/register-component";
 import { CalendarDays } from "./calendar-days";
@@ -49,12 +49,17 @@ const CalendarBase = () => {
           )}
         >
           <span aria-live="polite">
-            <NumericLabel text={title} value={shown.year * 12 + shown.month} />
+            <NumericText
+              value={shown.year * 12 + shown.month}
+              className="tabular-nums"
+            >
+              {title}
+            </NumericText>
           </span>
           <motion.span
             layout="position"
             layoutDependency={title}
-            transition={NUMERIC_TEXT_GLIDE}
+            transition={CALENDAR_TITLE_GLIDE}
             className="inline-flex"
           >
             <SfSymbol
