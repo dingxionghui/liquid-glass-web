@@ -8,12 +8,19 @@ import {
   CONTROL_GLYPH_VPN,
   CONTROL_GLYPH_WIFI,
 } from "./control-glyph.const";
+import type { ITimedSpringTransition } from "@/constants/interface";
 
 const CONTROL_CENTER_BLUE = "#0A84FF";
 const CONTROL_CENTER_GREEN = "#34C759";
 const CONTROL_CENTER_ORANGE = "#FF9500";
 
 const CONTROL_CENTER_RADIUS = 34;
+
+const CONTROL_CENTER_STATUS_GLIDE: ITimedSpringTransition = {
+  type: "spring",
+  duration: 0.5,
+  bounce: 0,
+};
 
 const CONTROL_CENTER_ACTIVE = new Set<string>(["wifi", "airdrop", "bluetooth"]);
 
@@ -94,4 +101,5 @@ export {
   CONTROL_CENTER_ACTIVE,
   CONTROL_CENTER_CONTROLS,
   CONTROL_CENTER_RADIUS,
+  CONTROL_CENTER_STATUS_GLIDE,
 };
