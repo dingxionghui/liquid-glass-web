@@ -3,7 +3,9 @@
 
 vec4 below(vec2 p, vec3 f, vec4 original) {
   vec4 map = displacementMap(f, 36.0 * uDensity);
-  vec4 warped = natural(p + map.rg * uBelowAmount) * map.b;
+  vec2 q = p + map.rg * uBelowAmount;
+  if (uSegmented > 0.5) q = clamp(q, uLensCenter - uLensHalf, uLensCenter + uLensHalf);
+  vec4 warped = natural(q) * map.b;
   vec4 seen = over(warped * uMaterialOpacity, original);
   if (uRest <= 0.0) return seen;
   float coverage = shapeCoverage(f);
@@ -54,10 +56,11 @@ vec4 clearContent(vec2 p, vec3 f) {
   float inner = 0.0;
   if (radius > 0.0) {
     float d = lensField(p - vec2(0.0, 7.0 * uDensity * uLift)).x;
-    inner = (1.0 - gaussianTail(d / radius)) * 0.06 * uMaterialOpacity * coverage;
+    inner = (1.0 - gaussianTail(d / radius)) * mix(0.06, 0.07, uSegmented) * uMaterialOpacity * coverage;
   }
   vec4 map = displacementMap(f, 11.2 * uDensity);
-  vec4 portal = uSegmented > 0.5 ? vec4(0.0) : lifted(p + map.rg * (-17.5 * uDensity * uLift)) * map.b;
+  vec3 body = mix(straight(natural(p)), idleBody(p).rgb, clamp(uRest, 0.0, 1.0));
+  vec4 portal = lifted(p + map.rg * (-17.5 * uDensity * uLift), body) * map.b;
   return over(vec4(0.0, 0.0, 0.0, inner), portal);
 }
 void main() {
