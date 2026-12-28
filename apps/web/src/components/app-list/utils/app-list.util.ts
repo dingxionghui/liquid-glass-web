@@ -2,6 +2,7 @@ import {
   APP_LIST_APPS,
   APP_LIST_GLYPHS,
   APP_LIST_LEAD_ROWS,
+  APP_LIST_TITLE_SCROLL,
 } from "@/constants/components/app-list.const";
 import type { TApp } from "../interface";
 
@@ -18,4 +19,11 @@ function riseStyle(index: number) {
   };
 }
 
-export { appGlyph, riseStyle };
+function settledTop(top: number) {
+  if (top <= 0 || top >= APP_LIST_TITLE_SCROLL) {
+    return top;
+  }
+  return top < APP_LIST_TITLE_SCROLL / 2 ? 0 : APP_LIST_TITLE_SCROLL;
+}
+
+export { appGlyph, riseStyle, settledTop };
