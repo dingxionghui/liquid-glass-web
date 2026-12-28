@@ -16,6 +16,32 @@ const [tab, setTab] = useState('home');
   />
 </TabBar>`;
 
+const TAB_BAR_PAGE_LABELS_CODE = `<TabBar value={tab} onValueChange={setTab} showLabels>
+  <TabBar.Item value="world" label="World Clock" icon={<Globe />} />
+  <TabBar.Item value="alarms" label="Alarms" icon={<AlarmClock />} />
+</TabBar>`;
+
+const TAB_BAR_PAGE_ACCENT_CODE = `<TabBar
+  value={tab}
+  onValueChange={setTab}
+  showLabels
+  accentColor="#ff375f"
+  contentColor="#fff"
+>
+  …
+</TabBar>`;
+
+const TAB_BAR_PAGE_INLINE_CODE = `<TabBar.Item
+  value="recents"
+  label="Recents"
+  icon={
+    <span className="flex items-center gap-1.5 text-[13px] font-semibold">
+      <Clock size={17} />
+      Recents
+    </span>
+  }
+/>`;
+
 const TAB_BAR_PAGE_PROPS: Array<IPropDefinition> = [
   { name: "value", type: "string", description: "The selected tab's value." },
   {
@@ -28,7 +54,7 @@ const TAB_BAR_PAGE_PROPS: Array<IPropDefinition> = [
     name: "accentColor",
     type: "string",
     description:
-      "The selected tab's colour. The scheme's foreground by default.",
+      "The selected tab's colour, deepened or lightened to suit the glass, as iOS does. The scheme's foreground by default.",
   },
   {
     name: "contentColor",
@@ -70,4 +96,11 @@ const TAB_BAR_PAGE_ITEM_PROPS: Array<IPropDefinition> = [
   },
 ];
 
-export { TAB_BAR_PAGE_CODE, TAB_BAR_PAGE_ITEM_PROPS, TAB_BAR_PAGE_PROPS };
+export {
+  TAB_BAR_PAGE_ACCENT_CODE,
+  TAB_BAR_PAGE_CODE,
+  TAB_BAR_PAGE_INLINE_CODE,
+  TAB_BAR_PAGE_ITEM_PROPS,
+  TAB_BAR_PAGE_LABELS_CODE,
+  TAB_BAR_PAGE_PROPS,
+};
