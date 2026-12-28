@@ -217,6 +217,7 @@ class GlassSiri implements IGlassLayer {
     body.style.height = `${height}px`;
     body.style.transform = `translate(-50%, ${top}px)`;
     body.style.borderRadius = `${cornerX}px / ${cornerY}px`;
+    body.style.visibility = top + height > 0 ? "" : "hidden";
     const card = cardWidth(this.sizes.host, this.options.maxWidth);
     reveal(label, motion.label.value, "translateY(-50%)");
     reveal(
@@ -239,16 +240,17 @@ class GlassSiri implements IGlassLayer {
     const needed = Math.ceil((top + height + m) / SIRI_CANVAS_STEP);
     const tall = Math.max(needed, 1) * SIRI_CANVAS_STEP;
     this.canvasHeight = idle ? tall : Math.max(this.canvasHeight, tall);
+    const d = Math.min(window.devicePixelRatio || 1, SIRI_MAX_DENSITY);
+    const painted = Math.max(this.canvasHeight, canvas.height / d - m);
     if (
       !source ||
       !this.ctx ||
       rect.width < 1 ||
       rect.top - m > window.innerHeight ||
-      rect.top + this.canvasHeight < 0
+      rect.top + painted < 0
     ) {
       return;
     }
-    const d = Math.min(window.devicePixelRatio || 1, SIRI_MAX_DENSITY);
     const key = [rect.left, rect.top, rect.width, source.version, d].join();
     if (!running && key === this.drawnKey) {
       return;
@@ -276,6 +278,7 @@ class GlassSiri implements IGlassLayer {
     const oval = clamp01((width / height - 1) / 0.3);
     const power = lerp(2 + 0.45 * capsule, 2 + 0.25 * oval, round);
     const radius = Math.min(width, height) / 2;
+    const gone = idle && top + height <= 0;
     const tail = options.island ? 0 : Math.max(motion.tail.value, 0) * round;
     const column = clamp01((tail - top) / SIRI_TIP_SPAN);
     const melt = clamp01(1 - tail / SIRI_TIP_MELT) ** 2;
@@ -314,7 +317,7 @@ class GlassSiri implements IGlassLayer {
     gl.uniform1f(u("uClip"), options.island ? 0 : 1);
     gl.uniform1f(
       u("uNeck"),
-      options.island ? 0 : SIRI_NECK * d * clamp01(motion.neck.value),
+      options.island || gone ? 0 : SIRI_NECK * d * clamp01(motion.neck.value),
     );
     gl.uniform3f(
       u("uTail"),
