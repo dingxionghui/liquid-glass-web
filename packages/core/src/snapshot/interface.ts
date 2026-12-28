@@ -36,6 +36,7 @@ interface IVerdict {
 interface ISvgImage {
   key: string;
   image: HTMLImageElement;
+  previous?: HTMLImageElement | undefined;
 }
 
 interface ILocale {
