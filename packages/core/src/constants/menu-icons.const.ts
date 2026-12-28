@@ -131,6 +131,18 @@ const MENU_ICON_BUILDERS: Record<TMenuIconName, TMenuIconBuilder> = {
     p.lineTo(12, 12);
     p.lineTo(15.5, 14);
   },
+  circle: (p: Path2D) => circle(p, 12, 12, 9.4),
+  columns: (p: Path2D) => {
+    roundRect(p, 2, 4.5, 20, 15, 2.6);
+    for (const x of [8.7, 15.3]) {
+      p.moveTo(x, 4.5);
+      p.lineTo(x, 19.5);
+    }
+  },
+  minus: (p: Path2D) => {
+    p.moveTo(4, 12);
+    p.lineTo(20, 12);
+  },
 };
 
 export { MENU_ICON_BUILDERS };
