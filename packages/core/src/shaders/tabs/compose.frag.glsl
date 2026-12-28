@@ -3,21 +3,15 @@
 
 uniform sampler2D uScene;
 uniform vec2 uSceneAlloc;
-uniform vec4 uContent;
-uniform vec2 uHover;
 uniform float uLensVisible;
 uniform float uHighlight;
-uniform float uDark;
 uniform vec2 uAberration;
 
 vec4 icons(vec2 v) {
   vec2 rowPoint = toLayout(v);
   float tab = tabAt(rowPoint.x);
-  float m = rowAt(uRowNormal, rowPoint);
-  if (m <= 0.0) return vec4(0.0);
-  float hover = abs(tab - uHover.x) < 0.5 ? uHover.y : 0.0;
-  vec4 color = mix(uContent, uAccent, 0.75 * hover);
-  return vec4(color.rgb, 1.0) * color.a * m;
+  if (uSegmented > 0.5 && abs(tab - uActive) < 0.5) return lifted(v, vec3(0.0));
+  return vec4(uContent.rgb, 1.0) * uContent.a * rowAt(uRowNormal, rowPoint);
 }
 
 vec4 spectral(vec2 p, vec3 f) {
@@ -55,35 +49,56 @@ float lensShadow(vec2 v) {
   float d = lensField(v - vec2(0.0, 8.0 * uDensity)).x / uDensity + 2.5;
   return 0.05 * exp(-d * d / 18.0) * uLift;
 }
-float lensLine(vec3 f) {
-  float line = clamp(1.0 - abs(f.x) / (0.7 * uDensity), 0.0, 1.0);
-  float side = clamp(abs(f.y) * 1.4 - 0.4, 0.0, 1.0);
-  return line * mix(mix(0.24, 0.34, side), 0.6 * side, uDark) * uLift;
+float lensKey(vec3 f) {
+  float aa = max(abs(f.y) + abs(f.z), 0.0001);
+  float strip = highlightStrip((2.0 / 3.0) * uDensity - f.x, uDensity, 0.75, aa);
+  return strip * uMaterialOpacity
+    * (highlightAngular(f.y, uKeyThreshold) + highlightAngular(-f.y, uKeyThreshold));
+}
+float lensOutline(vec3 f) {
+  float aa = max(abs(f.y) + abs(f.z), 0.0001);
+  float line = clamp((uDensity / 3.0 - abs(f.x)) / aa + 0.5, 0.0, 1.0);
+  return line * mix(0.22, 0.48, uDark) * uMaterialOpacity;
+}
+vec3 lensShine(vec3 color, float amount) {
+  float y = dot(color, vec3(0.2126, 0.7152, 0.0722));
+  return color + amount * (1.0 - 0.55 * y + 1.4 * (color - y));
 }
 void main() {
   vec2 v = surfacePoint();
   vec4 base = over(icons(v), surfaceTexture(uBar, uBarAlloc, v));
   vec4 lens = vec4(0.0);
+  float outline = 0.0;
   if (uLensVisible > 0.5) {
     vec3 f = lensField(v);
-    if (uSegmented > 0.5 && uLift > 0.0 && f.x > -uDensity) base = over(vec4(0.0, 0.0, 0.0, lensShadow(v)), base);
+    if (uLift > 0.0 && f.x > -uDensity) {
+      base = over(vec4(0.0, 0.0, 0.0, lensShadow(v)), base);
+      if (uSegmented < 0.5) outline = lensOutline(f);
+      float key = uSegmented > 0.5 ? lensKey(f) : 0.0;
+      if (key > 0.0) {
+        vec3 seen = straight(over(base, page(v)));
+        base = vec4(seen * max(1.0 - 0.3 * key * (3.0 - 2.0 * seen), 0.0), 1.0);
+      }
+    }
     if (f.x < 2.0 * uDensity) {
       float coverage = shapeCoverage(f);
       if (uLift <= 0.0) {
-        if (coverage > 0.0) lens = over(lifted(v), idleBody(v)) * coverage;
+        if (coverage > 0.0) {
+          vec4 body = idleBody(v);
+          lens = over(lifted(v, body.rgb), body) * coverage;
+        }
       } else {
         vec4 actual = surfaceTexture(uScene, uSceneAlloc, v);
         actual = over(spectral(v, f), actual);
-        if (uSegmented > 0.5) {
-          vec4 map = displacementMap(f, 11.2 * uDensity);
-          actual = over(lifted(v + map.rg * (-17.5 * uDensity * uLift)) * map.b, actual);
-        }
         lens = actual * coverage;
-        float mask = softEdge(f.x, f.yz, uDensity) * uHighlight;
-        if (mask > 0.0) lens = over(vibrant(mask, actual), lens);
-        if (uSegmented > 0.5) lens = over(vec4(0.0, 0.0, 0.0, lensLine(f)), lens);
+        float height = (uSegmented > 0.5 ? 7.0 / 6.0 : 2.0) * uDensity;
+        float mask = edgeHighlight(f.x, f.yz, height, 0.0, 1.0) * EDGE_LIGHT * uHighlight;
+        if (mask > 0.0) {
+          if (uSegmented > 0.5) lens.rgb = min(lensShine(actual.rgb, mask * 0.33), 1.0) * coverage;
+          else lens = over(vibrant(mask, actual), lens);
+        }
       }
     }
   }
-  outColor = over(lens, base);
+  outColor = over(vec4(0.0, 0.0, 0.0, outline), over(lens, base));
 }
