@@ -57,6 +57,7 @@ class MenuOverlay implements IGlassLayer, IMenuSessionHost {
   private canvasRect: RectF = new RectF();
   private returnFocus: HTMLElement | null = null;
   private touchPointer: number | null = null;
+  private heldPointer: number | null = null;
 
   private constructor() {
     this.engine = GlassEngine.get();
@@ -228,16 +229,13 @@ class MenuOverlay implements IGlassLayer, IMenuSessionHost {
         return;
       }
       e.preventDefault();
-      const [x, y]: [number, number] = point(e);
-      if (e.pointerType === "mouse") {
-        if (e.button === 0) {
-          s.mouseDown(x, y);
-        }
-      } else {
-        this.touchPointer = e.pointerId;
-        capturePointer(c, e.pointerId);
-        s.touchDown(x, y);
+      if (e.button !== 0) {
+        return;
       }
+      const [x, y]: [number, number] = point(e);
+      this.touchPointer = e.pointerId;
+      capturePointer(c, e.pointerId);
+      s.touchDown(x, y);
       this.wake();
     });
     c.addEventListener("pointermove", (e: PointerEvent) => {
@@ -246,10 +244,12 @@ class MenuOverlay implements IGlassLayer, IMenuSessionHost {
         return;
       }
       const [x, y]: [number, number] = point(e);
-      if (e.pointerType === "mouse") {
-        s.hover(x, y);
+      if (e.pointerId === this.heldPointer) {
+        s.holdMove(x, y);
       } else if (e.pointerId === this.touchPointer) {
         s.touchMove(x, y);
+      } else if (e.pointerType === "mouse") {
+        s.hover(x, y);
       }
       this.wake();
     });
@@ -259,10 +259,9 @@ class MenuOverlay implements IGlassLayer, IMenuSessionHost {
         return;
       }
       const [x, y]: [number, number] = point(e);
-      if (e.pointerType === "mouse") {
-        if (e.button === 0) {
-          s.mouseUp(x, y);
-        }
+      if (e.pointerId === this.heldPointer) {
+        this.heldPointer = null;
+        s.holdUp(x, y);
       } else if (e.pointerId === this.touchPointer) {
         this.touchPointer = null;
         s.touchUp(x, y);
@@ -270,6 +269,11 @@ class MenuOverlay implements IGlassLayer, IMenuSessionHost {
       this.wake();
     });
     c.addEventListener("pointercancel", (e: PointerEvent) => {
+      if (e.pointerId === this.heldPointer) {
+        this.heldPointer = null;
+        this.session?.touchCancel();
+        this.wake();
+      }
       if (e.pointerId === this.touchPointer) {
         this.touchPointer = null;
         this.session?.touchCancel();
@@ -306,18 +310,30 @@ class MenuOverlay implements IGlassLayer, IMenuSessionHost {
           s.step(-1);
           break;
         case "Home":
-          s.activeRow = null;
-          s.step(1);
+          s.jump(1);
           break;
         case "End":
-          s.activeRow = null;
-          s.step(-1);
+          s.jump(-1);
           break;
         case "Enter":
         case " ":
           s.activate();
           break;
+        case "ArrowRight":
+          if (!s.across(1)) {
+            s.enter();
+          }
+          break;
+        case "ArrowLeft":
+          if (!s.across(-1)) {
+            s.leave();
+          }
+          break;
         case "Escape":
+          if (!s.leave()) {
+            this.requestClose();
+          }
+          break;
         case "Tab":
           this.requestClose();
           break;
@@ -334,7 +350,7 @@ class MenuOverlay implements IGlassLayer, IMenuSessionHost {
     });
   }
 
-  open(anchor: MenuAnchor, from?: IMenuOrigin) {
+  open(anchor: MenuAnchor, from?: IMenuOrigin, pointer?: number) {
     if (
       anchor.options.items.length === 0 ||
       anchor.width === 0 ||
@@ -381,13 +397,22 @@ class MenuOverlay implements IGlassLayer, IMenuSessionHost {
     this.startupFrames = MENU_OVERLAY_STARTUP_FRAMES;
     this.last = 0;
     this.takeInput();
+    if (pointer !== undefined) {
+      this.heldPointer = pointer;
+      this.session?.hold();
+      capturePointer(this.catcher, pointer);
+    }
     anchor.options.onOpenChange(true);
     this.wake();
   }
 
   refresh(anchor: MenuAnchor) {
-    if (this.session?.anchor === anchor) {
-      this.session.refreshItems();
+    const { session } = this;
+    if (session?.anchor !== anchor) {
+      return;
+    }
+    session.refreshItems();
+    if (session.expanded) {
       this.describe();
     }
   }
@@ -421,6 +446,7 @@ class MenuOverlay implements IGlassLayer, IMenuSessionHost {
   private releaseInput() {
     this.catcher.style.display = "none";
     this.touchPointer = null;
+    this.heldPointer = null;
     const focusInside: boolean = this.root.contains(document.activeElement);
     this.menu.replaceChildren();
     this.menu.removeAttribute("aria-activedescendant");
@@ -453,13 +479,21 @@ class MenuOverlay implements IGlassLayer, IMenuSessionHost {
         node.id = `glass-menu-row-${row.index}`;
         node.setAttribute(
           "role",
-          entry.checked === undefined ? "menuitem" : "menuitemcheckbox",
+          entry.checked === undefined
+            ? "menuitem"
+            : entry.picks
+              ? "menuitemradio"
+              : "menuitemcheckbox",
         );
         if (entry.checked !== undefined) {
           node.setAttribute("aria-checked", String(entry.checked));
         }
         if (entry.disabled) {
           node.setAttribute("aria-disabled", "true");
+        }
+        if (row.nests) {
+          node.setAttribute("aria-haspopup", "menu");
+          node.setAttribute("aria-expanded", String(row.isHeader));
         }
         node.addEventListener("click", () => {
           s.select(row.index);
@@ -468,7 +502,38 @@ class MenuOverlay implements IGlassLayer, IMenuSessionHost {
         return node;
       },
     );
-    this.menu.replaceChildren(...nodes);
+    this.menu.replaceChildren(...this.grouped(s.rows, nodes));
+    if (s.title === null) {
+      this.menu.removeAttribute("aria-label");
+    } else {
+      this.menu.setAttribute("aria-label", s.title);
+    }
+  }
+
+  private grouped(rows: Array<MenuRow>, nodes: Array<HTMLDivElement>) {
+    const groups = new Map<IMenuRowItem, HTMLDivElement>();
+    return rows.flatMap(({ cell }, index) => {
+      const node = nodes[index];
+      if (!node) {
+        return [];
+      }
+      if (!cell) {
+        return [node];
+      }
+      const known = groups.get(cell.group);
+      if (known) {
+        known.append(node);
+        return [];
+      }
+      const group = document.createElement("div");
+      group.setAttribute("role", "group");
+      if (cell.group.title) {
+        group.setAttribute("aria-label", cell.group.title);
+      }
+      group.append(node);
+      groups.set(cell.group, group);
+      return [group];
+    });
   }
 
   private finishSession(notify: boolean) {
@@ -485,6 +550,7 @@ class MenuOverlay implements IGlassLayer, IMenuSessionHost {
       }
     }
     s.anchor.show();
+    s.anchor.options.onClosed?.();
     this.canvas.style.display = "none";
     this.wake();
   }
@@ -510,6 +576,11 @@ class MenuOverlay implements IGlassLayer, IMenuSessionHost {
     } else {
       this.menu.removeAttribute("aria-activedescendant");
     }
+  }
+
+  onLevelChange() {
+    this.menu.removeAttribute("aria-activedescendant");
+    this.describe();
   }
 
   wake() {
@@ -720,6 +791,7 @@ class MenuOverlay implements IGlassLayer, IMenuSessionHost {
     }
     this.session?.release(null);
     this.session?.blurTarget.forget();
+    this.session?.detailTarget.forget();
   }
 }
 
