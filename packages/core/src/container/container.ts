@@ -1,5 +1,7 @@
 import { CONTAINER_MAX_SHAPES } from "../constants/container.const";
 import {
+  CONTAINER_ARROW_HEIGHT,
+  CONTAINER_ARROW_SIDES,
   CONTAINER_BLUR,
   CONTAINER_EDGE_REACH,
   CONTAINER_GRID,
@@ -17,7 +19,7 @@ import type {
   IGlassLayerFrame,
   IGlassLayerSource,
 } from "../engine/interface";
-import type { ILight, IRect } from "../interface";
+import type { IRect, TRgba } from "../interface";
 import { clamp01, radiusToSigma } from "../utils/math.util";
 import { readRadius } from "../utils/style.util";
 import type {
@@ -27,6 +29,7 @@ import type {
   IGlassShapeHandle,
   IGlassShapeOptions,
   IRegion,
+  ITouchLight,
 } from "./interface";
 import { Touch } from "./touch";
 import { isDark } from "./utils/container.util";
@@ -59,7 +62,10 @@ class GlassContainerLayer implements IGlassLayer {
     CONTAINER_MAX_SHAPES * 4,
   );
   private readonly lightData: Float32Array<ArrayBuffer> = new Float32Array(
-    CONTAINER_MAX_SHAPES * 3,
+    CONTAINER_MAX_SHAPES * 4,
+  );
+  private readonly fillData: Float32Array<ArrayBuffer> = new Float32Array(
+    CONTAINER_MAX_SHAPES,
   );
   private lastFrame: number = 0;
   constructor(private spacing: number) {}
@@ -110,12 +116,14 @@ class GlassContainerLayer implements IGlassLayer {
       options,
       touch: null,
       presence: new Spring(0.002, 0.02),
+      opacity: 1,
+      tint: options.tint,
       material: options.variant === "none" ? "regular" : options.variant,
     };
     shape.presence.reset(options.variant === "none" ? 0 : 1);
     const listen = () => {
       if (shape.options.interactive && this.engine) {
-        shape.touch ??= new Touch(element, wake);
+        shape.touch ??= new Touch(element, wake, shape.options.glow);
       } else {
         shape.touch?.destroy();
         shape.touch = null;
@@ -133,11 +141,14 @@ class GlassContainerLayer implements IGlassLayer {
           next.refraction === last.refraction &&
           next.interactive === last.interactive &&
           next.colorScheme === last.colorScheme &&
+          next.arrow?.side === last.arrow?.side &&
+          next.arrow?.offset === last.arrow?.offset &&
           String(next.tint) === String(last.tint)
         ) {
           return;
         }
         shape.options = next;
+        shape.tint = next.tint;
         if (next.variant !== "none") {
           shape.material = next.variant;
         }
@@ -147,6 +158,18 @@ class GlassContainerLayer implements IGlassLayer {
         );
         listen();
         this.changed();
+      },
+      fade: (opacity: number) => {
+        if (shape.opacity !== opacity) {
+          shape.opacity = opacity;
+          this.changed();
+        }
+      },
+      tint: (color: TRgba | null) => {
+        if (String(shape.tint) !== String(color)) {
+          shape.tint = color;
+          this.changed();
+        }
       },
       remove: () => {
         shape.touch?.destroy();
@@ -226,7 +249,7 @@ class GlassContainerLayer implements IGlassLayer {
       if (shape.element.dataset.glassMode !== "gl") {
         shape.element.dataset.glassMode = "gl";
       }
-      if (shape.presence.value < 0.002) {
+      if (shape.presence.value * shape.opacity < 0.002) {
         continue;
       }
       const r: number = readRadius(
@@ -240,14 +263,15 @@ class GlassContainerLayer implements IGlassLayer {
       ];
       const dark: boolean = isDark(shape);
       rects.push({ shape, rect, radius, dark });
-      const light: ILight | undefined = shape.touch?.light;
-      left = Math.min(left, rect.left);
-      top = Math.min(top, rect.top);
-      right = Math.max(right, rect.right);
-      bottom = Math.max(bottom, rect.bottom);
+      const light: ITouchLight | undefined = shape.touch?.light;
+      const arrow = shape.options.arrow ? CONTAINER_ARROW_HEIGHT : 0;
+      left = Math.min(left, rect.left - arrow);
+      top = Math.min(top, rect.top - arrow);
+      right = Math.max(right, rect.right + arrow);
+      bottom = Math.max(bottom, rect.bottom + arrow);
       key += `|${rect.left},${rect.top},${rect.width},${rect.height},${radius},${dark}`;
-      if (light && light.amount > 0) {
-        key += `,${light.x},${light.y},${light.amount}`;
+      if (light && light.amount + light.fill > 0) {
+        key += `,${light.x},${light.y},${light.amount},${light.radius},${light.fill}`;
       }
     }
     const hostRect: DOMRect = host.getBoundingClientRect();
@@ -338,7 +362,7 @@ class GlassContainerLayer implements IGlassLayer {
         i * 4,
       );
       this.radiusData.set([radius[0] * d, radius[1] * d], i * 2);
-      this.tintData.set(o.tint ?? [0, 0, 0, 0], i * 4);
+      this.tintData.set(shape.tint ?? [0, 0, 0, 0], i * 4);
       const size: number = Math.min(
         shape.element.offsetWidth,
         shape.element.offsetHeight,
@@ -363,14 +387,22 @@ class GlassContainerLayer implements IGlassLayer {
         i * 4,
       );
       this.lookData.set(
-        [regular ? 1 : 0, dark ? 1 : 0, large, clamp01(shape.presence.value)],
+        [
+          regular ? 1 : 0,
+          dark ? 1 : 0,
+          large,
+          clamp01(shape.presence.value) * shape.opacity,
+        ],
         i * 4,
       );
-      const light: ILight | undefined = shape.touch?.light;
+      const light: ITouchLight | undefined = shape.touch?.light;
       this.lightData.set(
-        light ? [light.x * d, light.y * d, light.amount] : [0, 0, 0],
-        i * 3,
+        light
+          ? [light.x * d, light.y * d, light.amount, light.radius * d]
+          : [0, 0, 0, 1],
+        i * 4,
       );
+      this.fillData[i] = light?.fill ?? 0;
     }
 
     const { gl }: IGlassLayerFrame = frame;
@@ -419,13 +451,24 @@ class GlassContainerLayer implements IGlassLayer {
       (target.height - 0.5) / Math.max(target.allocHeight, 1),
     );
     gl.uniform1i(u("uCount"), rects.length);
+    const pointed = rects.findIndex(({ shape }) => shape.options.arrow);
+    gl.uniform1i(u("uArrowShape"), pointed);
+    const arrow = rects[pointed]?.shape.options.arrow;
+    if (arrow) {
+      const { shape, rect } = rects[pointed];
+      const { side, offset } = arrow;
+      const scale = (rect.width / shape.element.offsetWidth) * d;
+      const [x, y] = CONTAINER_ARROW_SIDES[side];
+      gl.uniform4f(u("uArrow"), x, y, offset * scale, scale);
+    }
     gl.uniform1f(u("uSpacing"), this.spacing * d);
     gl.uniform4fv(u("uShape"), this.shapeData);
     gl.uniform2fv(u("uRadius"), this.radiusData);
     gl.uniform4fv(u("uTint"), this.tintData);
     gl.uniform4fv(u("uOptic"), this.opticData);
     gl.uniform4fv(u("uLook"), this.lookData);
-    gl.uniform3fv(u("uLight"), this.lightData);
+    gl.uniform4fv(u("uLight"), this.lightData);
+    gl.uniform1fv(u("uFill"), this.fillData);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
