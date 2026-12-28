@@ -26,7 +26,13 @@ class DomBackdrop extends Backdrop {
   private readonly theme: MutationObserver;
   lastPaint = 0;
 
-  constructor(root: HTMLElement, wake: () => void, maxTextureSize: number) {
+  constructor(
+    root: HTMLElement,
+    wake: () => void,
+    maxTextureSize: number,
+    private readonly skip: (element: Element) => boolean = (element) =>
+      element.matches(BACKDROP_IGNORE_SELECTOR),
+  ) {
     super(root, wake);
     this.maxSize = Math.min(maxTextureSize, 8192);
     const mark = () => this.markStale();
@@ -37,7 +43,7 @@ class DomBackdrop extends Backdrop {
         const el: Element | null = isElement(r.target)
           ? r.target
           : r.target.parentElement;
-        if (el && !isLeftOut(el, root)) {
+        if (el && root.contains(el) && !isLeftOut(el, root)) {
           this.markStale();
           return;
         }
@@ -166,7 +172,7 @@ class DomBackdrop extends Backdrop {
           right: window.innerWidth,
           bottom: window.innerHeight,
         },
-        skip: (el: Element): boolean => el.matches(BACKDROP_IGNORE_SELECTOR),
+        skip: this.skip,
         onStale: () => this.markStale(),
         found,
       });
