@@ -54,4 +54,16 @@ interface IAppList {
   label: string;
 }
 
-export { type IAppList, type IAppRows, type TApp, type TAppTab };
+interface IAppListEdge {
+  label: string;
+  collapsed: boolean;
+  scrolled: boolean;
+}
+
+export {
+  type IAppList,
+  type IAppListEdge,
+  type IAppRows,
+  type TApp,
+  type TAppTab,
+};
