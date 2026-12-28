@@ -1,9 +1,9 @@
 import type { TRgba } from "../interface";
 
 const TAB_RENDERER_IDLE_DARK: [TRgba, TRgba, TRgba] = [
-  [0.85, 0, 0, 0.15],
-  [0, 0.85, 0, 0.15],
-  [0, 0, 0.85, 0.15],
+  [1.1032, -0.2099, -0.0212, -0.0691],
+  [-0.0624, 0.9557, -0.0212, -0.0691],
+  [-0.0624, -0.2099, 1.1444, -0.0691],
 ];
 
 const TAB_RENDERER_IDLE_LIGHT: [TRgba, TRgba, TRgba] = [
@@ -13,15 +13,15 @@ const TAB_RENDERER_IDLE_LIGHT: [TRgba, TRgba, TRgba] = [
 ];
 
 const TAB_RENDERER_THUMB_DARK: [TRgba, TRgba, TRgba] = [
-  [0.75, 0, 0, 0.25],
-  [0, 0.75, 0, 0.25],
-  [0, 0, 0.75, 0.25],
+  [0.703, 0, 0, 0.276],
+  [0, 0.703, 0, 0.276],
+  [0, 0, 0.703, 0.288],
 ];
 
 const TAB_RENDERER_THUMB_LIGHT: [TRgba, TRgba, TRgba] = [
-  [0.06, 0, 0, 0.94],
-  [0, 0.06, 0, 0.94],
-  [0, 0, 0.06, 0.94],
+  [0, 0, 0, 1],
+  [0, 0, 0, 1],
+  [0, 0, 0, 1],
 ];
 
 export {
