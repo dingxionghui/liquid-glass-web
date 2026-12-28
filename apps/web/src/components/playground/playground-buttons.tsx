@@ -1,11 +1,9 @@
 import arrowRight from "@/assets/symbols/playground/arrow.right.medium.svg?raw";
 import { GlassContainer, GlassView } from "@liquid-glass/react";
 import { SfSymbol } from "@/components/ui/sf-symbol";
-import {
-  PLAYGROUND_BLUE,
-  PLAYGROUND_BUTTON_GAP,
-} from "@/constants/components/playground.const";
+import { PLAYGROUND_BUTTON_GAP } from "@/constants/components/playground.const";
 import { registerComponent } from "@liquid-glass/react/utils/register-component";
+import { PlaygroundPublish } from "./playground-publish";
 
 const PlaygroundButtonsBase = () => {
   return (
@@ -23,15 +21,7 @@ const PlaygroundButtonsBase = () => {
           <SfSymbol svg={arrowRight} className="text-[13px]" />
         </button>
       </GlassView>
-      <GlassView
-        interactive
-        tint={PLAYGROUND_BLUE}
-        className="text-[15px] font-medium text-white"
-      >
-        <button type="button" className="h-12 touch-none rounded-full px-6">
-          Publish
-        </button>
-      </GlassView>
+      <PlaygroundPublish />
     </GlassContainer>
   );
 };
