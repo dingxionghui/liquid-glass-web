@@ -8,16 +8,29 @@ import {
   TOUCH_PRESS,
   TOUCH_PULL,
   TOUCH_RELEASE_RESPONSE,
+  TOUCH_SPOT_AWAY,
+  TOUCH_SPOT_DELAY,
+  TOUCH_SPOT_EDGE,
+  TOUCH_SPOT_FILL,
+  TOUCH_SPOT_LIGHT,
+  TOUCH_SPOT_LIGHT_LONG,
+  TOUCH_SPOT_MAX_STRETCH,
+  TOUCH_SPOT_RADIUS,
+  TOUCH_SPOT_REACH,
+  TOUCH_SPOT_SOFT,
+  TOUCH_SPOT_SPREAD,
+  TOUCH_SPOT_STRETCH,
   TOUCH_STRETCH,
   TOUCH_SWELL,
   TOUCH_SWELL_LARGE,
+  TOUCH_WIDE_RADIUS,
 } from "../constants/touch.const";
 import { Spring } from "../primitives/spring";
 import { SpringSpec } from "../primitives/spring-spec";
-import type { ILight, IPosition } from "../interface";
-import { ramp, touchLight } from "../utils/math.util";
+import type { IPosition } from "../interface";
+import { clamp, clamp01, lerp, ramp, touchLight } from "../utils/math.util";
 import { holdSelection } from "../utils/pointer.util";
-import type { IOwnTransform } from "./interface";
+import type { IOwnTransform, ITouchLight, TGlassGlow } from "./interface";
 
 class Touch {
   private readonly press: Spring = new Spring(0.002, 0.02);
@@ -26,7 +39,11 @@ class Touch {
   private readonly pullY: Spring = new Spring(0.2, 4);
   private readonly lightX: Spring = new Spring(0.2, 4);
   private readonly lightY: Spring = new Spring(0.2, 4);
+  private readonly spread: Spring = new Spring(0.002, 0.02);
   private readonly stop: AbortController = new AbortController();
+  private away: boolean = false;
+  private dim: number = 1;
+  private wait: number = 0;
   private pointer: number | null = null;
   private at: IPosition = { x: 0, y: 0 };
   private grabbed: IPosition | null = null;
@@ -37,7 +54,9 @@ class Touch {
   constructor(
     private readonly element: HTMLElement,
     private readonly wake: () => void,
+    private readonly shape: TGlassGlow = "wide",
   ) {
+    this.spread.reset(1);
     const { signal }: AbortController = this.stop;
     element.addEventListener("pointerdown", (e: PointerEvent) => this.down(e), {
       signal,
@@ -53,13 +72,35 @@ class Touch {
     }
   }
 
-  get light(): ILight {
+  get light(): ITouchLight {
     const { offsetWidth, offsetHeight }: HTMLElement = this.element;
-    const glow: number = Math.min(Math.max(this.glow.value, 0), 1);
+    const glow: number = clamp01(this.glow.value);
+    const { x, y }: IPosition = { x: this.lightX.value, y: this.lightY.value };
+    if (this.shape === "wide") {
+      return {
+        x,
+        y,
+        amount: glow * touchLight(offsetWidth, offsetHeight),
+        radius: TOUCH_WIDE_RADIUS,
+        fill: 0,
+      };
+    }
+    const longest: number = Math.max(offsetWidth, offsetHeight);
+    const spread: number = Math.max(this.spread.value, 1);
+    const swell: number = 1 + this.swell(offsetWidth, offsetHeight);
     return {
-      x: this.lightX.value,
-      y: this.lightY.value,
-      amount: glow * touchLight(offsetWidth, offsetHeight),
+      x,
+      y,
+      amount:
+        glow *
+        this.dim *
+        lerp(TOUCH_SPOT_LIGHT, TOUCH_SPOT_LIGHT_LONG, ramp(longest, 100, 150)),
+      radius:
+        TOUCH_SPOT_RADIUS *
+        Math.min(offsetWidth, offsetHeight) *
+        lerp(1, swell, this.press.value) *
+        spread,
+      fill: glow * TOUCH_SPOT_FILL,
     };
   }
 
@@ -68,6 +109,7 @@ class Touch {
       this.pointer !== null ||
       !this.press.isSettled ||
       !this.glow.isSettled ||
+      !this.spread.isSettled ||
       !this.pullX.isSettled ||
       !this.pullY.isSettled
     );
@@ -81,11 +123,17 @@ class Touch {
     this.pointer = e.pointerId;
     this.at = { x: e.clientX, y: e.clientY };
     this.grabbed = null;
+    this.away = false;
+    this.dim = 1;
+    this.spread.reset(1);
     if (this.glow.value < 0.02) {
       this.lightX.reset(e.clientX);
       this.lightY.reset(e.clientY);
     }
-    this.press.target(1, TOUCH_PRESS);
+    this.wait = this.shape === "spot" ? TOUCH_SPOT_DELAY : 0;
+    if (this.wait === 0) {
+      this.press.target(1, TOUCH_PRESS);
+    }
     this.glow.target(1, TOUCH_GLOW_IN);
     this.wake();
   }
@@ -113,6 +161,9 @@ class Touch {
     this.pullX.target(0, release);
     this.pullY.target(0, release);
     this.glow.target(0, TOUCH_GLOW_OUT);
+    if (this.shape === "spot") {
+      this.spread.target(TOUCH_SPOT_SPREAD, TOUCH_GLOW_OUT);
+    }
     this.wake();
   }
 
@@ -142,10 +193,17 @@ class Touch {
       const x: number = this.at.x - (rect.left + rect.width / 2 - this.shift.x);
       const y: number = this.at.y - (rect.top + rect.height / 2 - this.shift.y);
       this.grabbed ??= { x, y };
-      this.pullX.target(x - this.grabbed.x, TOUCH_PULL);
-      this.pullY.target(y - this.grabbed.y, TOUCH_PULL);
-      this.lightX.target(this.at.x, TOUCH_LIGHT);
-      this.lightY.target(this.at.y, TOUCH_LIGHT);
+      const from: IPosition =
+        this.shape === "spot" ? { x: 0, y: 0 } : this.grabbed;
+      this.pullX.target(x - from.x, TOUCH_PULL);
+      this.pullY.target(y - from.y, TOUCH_PULL);
+      this.follow(rect);
+      if (this.wait > 0) {
+        this.wait -= seconds;
+        if (this.wait <= 0) {
+          this.press.target(1, TOUCH_PRESS);
+        }
+      }
     }
     for (const s of [
       this.press,
@@ -154,6 +212,7 @@ class Touch {
       this.pullY,
       this.lightX,
       this.lightY,
+      this.spread,
     ]) {
       s.advance(seconds);
     }
@@ -169,18 +228,50 @@ class Touch {
       const ux: number = dx / pull;
       const uy: number = dy / pull;
       const reach: number = (Math.abs(ux) * width + Math.abs(uy) * height) / 2;
-      const amount: number =
-        (TOUCH_STRETCH * swell * pull * pull) / (pull + reach);
-      const stretch: number =
-        TOUCH_MAX_STRETCH * Math.tanh(amount / TOUCH_MAX_STRETCH);
+      const spot: boolean = this.shape === "spot";
+      const stretch: number = spot
+        ? this.stretchAt(pull - TOUCH_SPOT_EDGE * reach, 1 + swell)
+        : TOUCH_MAX_STRETCH *
+          Math.tanh(
+            (TOUCH_STRETCH * swell * pull * pull) /
+              (pull + reach) /
+              TOUCH_MAX_STRETCH,
+          );
       stretchX = stretch * (ux * ux - uy * uy);
       stretchY = -stretchX;
       const lean: number =
-        (TOUCH_LEAN + TOUCH_LEAN_SWELL * swell) * (1 + swell) * stretch;
+        (spot ? 1 : TOUCH_LEAN + TOUCH_LEAN_SWELL * swell) *
+        (1 + swell) *
+        stretch;
       this.shift = { x: lean * ux * width, y: lean * uy * height };
     }
     const scale: number = 1 + swell * this.press.value;
     this.apply(scale * (1 + stretchX), scale * (1 + stretchY));
+  }
+
+  private stretchAt(past: number, scale: number): number {
+    const soft: number = (Math.hypot(past, TOUCH_SPOT_SOFT) + past) / 2;
+    const amount: number = (TOUCH_SPOT_STRETCH * soft) / (scale * scale);
+    return TOUCH_SPOT_MAX_STRETCH * Math.tanh(amount / TOUCH_SPOT_MAX_STRETCH);
+  }
+
+  private follow({ left, top, right, bottom }: DOMRect) {
+    if (this.shape === "wide") {
+      this.lightX.target(this.at.x, TOUCH_LIGHT);
+      this.lightY.target(this.at.y, TOUCH_LIGHT);
+      return;
+    }
+    const x: number = clamp(this.at.x, left, right);
+    const y: number = clamp(this.at.y, top, bottom);
+    this.lightX.target(x, TOUCH_LIGHT);
+    this.lightY.target(y, TOUCH_LIGHT);
+    const away: boolean =
+      Math.hypot(this.at.x - x, this.at.y - y) > TOUCH_SPOT_REACH;
+    this.dim = 1 / Math.max(this.spread.value, 1);
+    if (away !== this.away) {
+      this.away = away;
+      this.spread.target(away ? TOUCH_SPOT_AWAY : 1, TOUCH_GLOW_OUT);
+    }
   }
 
   private apply(scaleX: number, scaleY: number) {
