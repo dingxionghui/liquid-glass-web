@@ -28,9 +28,13 @@ import type {
   TMenuCallbacks,
 } from "./interface";
 import { MenuContent } from "./menu-content";
+import { MenuControlGroup } from "./menu-control-group";
 import { MenuItem } from "./menu-item";
 import { MenuLabel } from "./menu-label";
+import { MenuPicker } from "./menu-picker";
+import { MenuSection } from "./menu-section";
 import { MenuSeparator } from "./menu-separator";
+import { MenuSub } from "./menu-sub";
 import { MenuTrigger } from "./menu-trigger";
 import { MenuTriggerButton } from "./menu-trigger-button";
 import { findContent, parseContent } from "./utils/menu.util";
@@ -40,6 +44,7 @@ const MenuBase: FC<IMenu> = ({
   colorScheme = "auto",
   onSelect,
   onOpenChange,
+  onClosed,
   children,
 }: IMenu & React.ComponentProps<typeof MenuBase>): React.ReactNode &
   React.JSX.Element => {
@@ -74,9 +79,15 @@ const MenuBase: FC<IMenu> = ({
     handlers: parsed.handlers,
     onSelect,
     onOpenChange,
+    onClosed,
   });
   useLayoutEffect(() => {
-    latest.current = { handlers: parsed.handlers, onSelect, onOpenChange };
+    latest.current = {
+      handlers: parsed.handlers,
+      onSelect,
+      onOpenChange,
+      onClosed,
+    };
   });
   const select = useCallback((event: IMenuSelectEvent) => {
     latest.current.handlers[event.id]?.();
@@ -86,6 +97,7 @@ const MenuBase: FC<IMenu> = ({
     setOpen(next);
     latest.current.onOpenChange?.(next);
   }, []);
+  const closed = useCallback(() => latest.current.onClosed?.(), []);
 
   const value: IMenuContext = {
     handle,
@@ -97,6 +109,7 @@ const MenuBase: FC<IMenu> = ({
     open,
     select,
     openChange,
+    closed,
   };
   return <MenuContext value={value}>{children}</MenuContext>;
 };
@@ -106,6 +119,10 @@ const Menu = createCompoundComponent("Menu", MenuBase, {
   TriggerButton: MenuTriggerButton,
   Content: MenuContent,
   Item: MenuItem,
+  ControlGroup: MenuControlGroup,
+  Picker: MenuPicker,
+  Section: MenuSection,
+  Sub: MenuSub,
   Separator: MenuSeparator,
   Label: MenuLabel,
 });
