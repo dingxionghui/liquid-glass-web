@@ -62,6 +62,24 @@ const OVERVIEW_PAGE_CONTROL_ROWS = [
     </DocLink>,
     "A menu that morphs out of its button",
   ],
+  [
+    <DocLink key="/docs/popover" href="/docs/popover">
+      Popover
+    </DocLink>,
+    "A panel that springs from its button, arrow and all",
+  ],
+  [
+    <DocLink key="/docs/numeric-text" href="/docs/numeric-text">
+      NumericText
+    </DocLink>,
+    "Numbers and words that roll from one value to the next",
+  ],
+  [
+    <DocLink key="/docs/siri" href="/docs/siri">
+      Siri
+    </DocLink>,
+    "The iOS 27 Siri: a dark glass orb that listens, thinks and answers",
+  ],
 ];
 
 const OVERVIEW_PAGE_QUICK_LOOK_CODE = `import { GlassBackdrop, GlassView } from '@liquid-glass/react';
