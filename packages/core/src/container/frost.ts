@@ -1,4 +1,8 @@
 import { BLUR_TAPS } from "../constants/blur.const";
+import {
+  CONTAINER_FROST_MARGIN,
+  CONTAINER_FROST_SHARED_SCALE,
+} from "../constants/container.const";
 import blurSource from "../shaders/shared/blur.frag.glsl";
 import downsampleSource from "../shaders/shared/downsample.frag.glsl";
 import { withDefines } from "../utils/shader.util";
@@ -8,8 +12,24 @@ import type { IGlassLayerSource } from "../engine/interface";
 import type { IPosition, IRect } from "../interface";
 import type { IRegion } from "./interface";
 
+function screenRegion(sigma: number, density: number): IRegion {
+  const { clientWidth, clientHeight } = document.documentElement;
+  const margin = Math.ceil(2 * sigma + CONTAINER_FROST_MARGIN * density);
+  const width = Math.max(clientWidth, window.innerWidth) * density;
+  const height = Math.max(clientHeight, window.innerHeight) * density;
+  return {
+    left: -margin,
+    top: -margin,
+    width: Math.ceil(width) + 2 * margin,
+    height: Math.ceil(height) + 2 * margin,
+  };
+}
+
 class Frost {
-  readonly target: BlurTarget = new BlurTarget();
+  private readonly shared = new BlurTarget();
+  private readonly own = new BlurTarget();
+  private texture: WebGLTexture | null = null;
+  target = this.own;
   private readonly downsample: Program;
   private readonly pass: Program;
   private readonly weights: Float32Array<ArrayBuffer> = new Float32Array(
@@ -31,12 +51,21 @@ class Frost {
 
   run(
     source: IGlassLayerSource,
-    region: IRegion,
+    near: IRegion,
     sigma: number,
     density: number,
   ) {
-    const { gl, target } = this;
+    const { gl } = this;
     const scale: number = sigma > 20 ? 8 : sigma > 10 ? 4 : sigma > 5 ? 2 : 1;
+    const shares = scale >= CONTAINER_FROST_SHARED_SCALE;
+    const region = shares ? screenRegion(sigma, density) : near;
+    const target = shares ? this.shared : this.own;
+    this.target = target;
+    if (this.texture !== source.texture) {
+      this.texture = source.texture;
+      this.shared.cached("");
+      this.own.cached("");
+    }
     const width: number = Math.max(1, Math.ceil(region.width / scale));
     const height: number = Math.max(1, Math.ceil(region.height / scale));
     target.ensure(gl, width, height);
@@ -118,7 +147,8 @@ class Frost {
   }
 
   release() {
-    this.target.release(this.gl);
+    this.shared.release(this.gl);
+    this.own.release(this.gl);
   }
 }
 
