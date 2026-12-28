@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import type { ITabBarGeometry } from "@liquid-glass/core/tabs";
 import type { TAnyElement } from "../../utils/interface";
 import { flattenChildren, propsOf } from "../../utils/react.util";
 import type { ISegmentedControlItem } from "../interface";
@@ -38,16 +37,4 @@ function nextSegmentIndex(
   }
 }
 
-function segmentedGeometry(height: number): ITabBarGeometry {
-  const rest: number = height - 4;
-  return {
-    inset: 2,
-    equal: true,
-    growX: rest * 0.9,
-    growY: rest * 0.6,
-    puff: 0,
-    edgeTravel: 12,
-  };
-}
-
-export { nextSegmentIndex, segmentedGeometry, segmentsOf };
+export { nextSegmentIndex, segmentsOf };
