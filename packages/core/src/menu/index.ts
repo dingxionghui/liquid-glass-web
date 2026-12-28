@@ -12,6 +12,7 @@ export type {
   IResolvedTriggerConfig,
   TMenuAlignment,
   TMenuColorScheme,
+  TMenuControlVariant,
   TMenuIconName,
   TMenuMorphOrigin,
   TMenuScheme,
